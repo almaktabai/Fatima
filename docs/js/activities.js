@@ -1,5 +1,5 @@
 // The three short activities: words (flashcards), reading, writing.
-import { h, en, icon, shuffle, clean } from './ui.js';
+import { h, en, icon, shuffle, typing, marks } from './ui.js';
 import { S, save, addWord, gradeWord, dueWords, dayKey } from './store.js';
 import { LETTERS } from './lessons.js';
 import { say, hush, unlock } from './audio.js';
@@ -104,42 +104,46 @@ function trace(ch) {
     return h('div', { class: 'card' }, h('p', { class: 'ask' }, 'اكتبي ', en(ch, 'big'), ' ', hear(ch)), cv, note, row);
   };
 }
-// Tap tiles in order: letters of a word, or words of a sentence.
-function order(ask, answer, parts, joiner, speakText) {
+// Typing on the phone's own keyboard, with every letter marked as she goes.
+// memory: the English is hidden; she hears it and sees the Arabic. A hint shows it.
+function typeIt(ask, x, { memory = false, rate = 0.7 } = {}) {
   return done => {
-    const picked = [], note = h('p', { class: 'note', 'aria-live': 'polite' });
-    const line = h('div', { class: 'slots', dir: 'ltr', lang: 'en' }), pool = h('div', { class: 'tiles', dir: 'ltr', lang: 'en' });
-    const tiles = shuffle(parts.map((t, i) => ({ t, i })));
-    const draw = () => {
-      line.replaceChildren(...picked.map(x => h('button', { class: 'tile', onclick: () => { picked.splice(picked.indexOf(x), 1); note.textContent = ''; draw(); } }, x.t)));
-      pool.replaceChildren(...tiles.map(x => h('button', { class: 'tile', disabled: picked.includes(x), onclick: () => { picked.push(x); draw(); test(); } }, x.t)));
+    let open = !memory, over = false;
+    const input = h('input', { type: 'text', lang: 'en', dir: 'ltr', inputmode: 'text', enterkeyhint: 'done', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'اكتبي بالإنجليزية' });
+    const line = h('p', { class: 'copy', dir: 'ltr', lang: 'en' }), note = h('p', { class: 'note', 'aria-live': 'polite' });
+    const draw = right => line.replaceChildren(...marks(x.en, right).map(([c, s]) => h('span', { class: s }, open || s === 'hit' || !/[a-z0-9]/i.test(c) ? c : '_')));
+    const check = () => {
+      if (over) return;
+      const r = typing(x.en, input.value);
+      draw(r.right); input.classList.toggle('bad', r.wrong);
+      if (r.done) { over = true; note.textContent = 'ممتاز!'; say(x.en); setTimeout(done, 1300); }
+      else note.textContent = r.arabic ? 'لوحة المفاتيح عربية. اضغطي 🌐 لتصبح English. إن لم تجديها فأضيفيها من إعدادات لوحة المفاتيح في الهاتف.'
+        : r.wrong ? 'امسحي الحرف الأخير وانظري إلى الحرف المميّز.' : '';
     };
-    const test = () => {
-      if (picked.length < tiles.length) return;
-      if (picked.map(x => x.t).join(joiner) === answer) { note.textContent = 'صحيح!'; pool.hidden = true; say(speakText); setTimeout(done, 1500); }
-      else note.textContent = 'الترتيب غير صحيح. اضغطي على قطعة في الأعلى لإرجاعها.';
-    };
-    draw();
-    return h('div', { class: 'card' }, h('p', { class: 'ask' }, ask), h('div', { class: 'row' }, hear(speakText, 0.65)), line, pool, note, h('button', { class: 'btn ghost', onclick: done }, 'تخطّي'));
+    input.addEventListener('input', check);
+    const hint = memory && h('button', { class: 'btn ghost', type: 'button', onclick: e => { open = true; e.currentTarget.remove(); check(); input.focus(); } }, 'ساعديني');
+    draw(0);
+    setTimeout(() => input.isConnected && input.focus({ preventScroll: true }), 50);
+    if (memory) say(x.en, 'en', rate);
+    return h('form', { class: 'card typer', onsubmit: e => { e.preventDefault(); check(); } },
+      h('p', { class: 'ask' }, ask), x.ar && h('p', { class: 'mean' }, x.ar, ' ', x.emoji || ''), line, input, note,
+      h('div', { class: 'row' }, hear(x.en, rate), hint, h('button', { class: 'btn ghost', type: 'button', onclick: done }, 'تخطّي')));
   };
 }
-function typeIt(l) {
-  return done => {
-    const input = h('input', { type: 'text', lang: 'en', dir: 'ltr', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'اكتبي بالإنجليزية' }), note = h('p', { class: 'note', 'aria-live': 'polite' });
-    return h('form', { class: 'card', onsubmit: e => { e.preventDefault();
-      if (clean(input.value) === clean(l.en)) { input.blur(); note.textContent = 'ممتاز!'; say(l.en); setTimeout(done, 1300); } else note.textContent = 'قارني كل حرف بالجملة في الأعلى ثم أصلحيها.'; } },
-      h('p', { class: 'ask' }, 'انسخي بلوحة المفاتيح الإنجليزية'), en(l.en, 'big'), h('p', { class: 'mean' }, l.ar), input, note,
-      h('div', { class: 'row' }, h('button', { class: 'btn' }, 'تحقّقي'), h('button', { class: 'btn ghost', type: 'button', onclick: done }, 'تخطّي')));
-  };
+// A little handwriting first, then mostly typing.
+export function writingPlan(lesson, level) {
+  const letters = lesson.letters, alphabetDay = letters.some(c => /[A-Z]/.test(c)) && lesson.alphabet;
+  const hand = alphabetDay ? letters.flatMap(c => [c, c.toLowerCase()]) : letters.slice(0, 2).map(c => c.toLowerCase());
+  const words = lesson.words, lines = [...lesson.lines].sort((a, b) => a.en.length - b.en.length);
+  return [
+    ...hand.map(ch => ({ kind: 'trace', ch })),
+    { kind: 'copy', ask: 'ابحثي عن هذه الحروف على لوحة المفاتيح', item: { en: letters.map(c => c.toLowerCase()).join(' ') } },
+    ...words.slice(0, 4).map(item => ({ kind: 'copy', ask: 'اكتبي الكلمة بلوحة المفاتيح', item })),
+    ...[...words.slice(4), words[0]].map(item => ({ kind: 'memory', ask: 'استمعي واكتبي الكلمة من ذاكرتك', item })),
+    ...lines.slice(0, level >= 1 ? 3 : 2).map(item => ({ kind: 'copy', ask: 'اكتبي الجملة', item })),
+    { kind: 'memory', ask: 'استمعي واكتبي الجملة', item: lines[0] },
+  ];
 }
 export function writeView({ lesson, finish }) {
-  const spell = shuffle(lesson.words.filter(w => /^[a-z]{3,8}$/i.test(w.en))).slice(0, 3);
-  const short = [...lesson.lines].sort((a, b) => a.en.length - b.en.length);
-  return runner([
-    ...lesson.letters.flatMap(c => /[A-Z]/.test(c) ? [trace(c), trace(c.toLowerCase())] : [trace(c)]),
-    ...spell.map(w => order(`رتّبي الحروف: ${w.ar} ${w.emoji}`, w.en, [...w.en], '', w.en)),
-    ...shuffle(lesson.lines.filter(l => l.en.split(' ').length > 2)).slice(0, 2).map(l => order(`رتّبي الجملة: ${l.ar}`, l.en, l.en.split(' '), ' ', l.en)),
-    typeIt(short[0]),
-    ...(S.level >= 1 ? [typeIt(short[1])] : []),
-  ], () => finish('write', true));
+  return runner(writingPlan(lesson, S.level).map(s => s.kind === 'trace' ? trace(s.ch) : typeIt(s.ask, s.item, { memory: s.kind === 'memory' })), () => finish('write', true));
 }

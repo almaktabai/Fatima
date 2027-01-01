@@ -21,6 +21,7 @@ const ICONS = {
   mic: p('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   stop: p('<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>'),
   sound: p('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>'),
+  share: p('<path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>'),
   check: p('<path d="m5 13 4 4L19 7"/>'),
 };
 export function toast(msg) {
@@ -29,4 +30,16 @@ export function toast(msg) {
   document.body.append(t); setTimeout(() => t.remove(), 2500 + msg.length * 55);
 }
 export const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-export const clean = s => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+// Only letters, digits and single spaces count when checking typing; capitals and punctuation never fail her.
+const counts = c => /[a-z0-9 ]/i.test(c);
+export function typing(target, typed) {
+  const norm = s => [...s.toLowerCase()].filter(counts).join('').replace(/ +/g, ' ').trimStart();
+  const want = norm(target), got = norm(typed);
+  let n = 0; while (n < got.length && got[n] === want[n]) n++;
+  return { right: n, wrong: got.slice(n).trim().length > 0, done: got.trimEnd() === want, arabic: /[\u0600-\u06ff]/.test(typed) };
+}
+// Splits the target into characters with their state, for live feedback.
+export function marks(target, right) {
+  let n = 0;
+  return [...target].map(c => { if (!counts(c)) return [c, n <= right && n > 0 ? 'hit' : '']; const s = n < right ? 'hit' : n === right ? 'now' : ''; n++; return [c, s]; });
+}

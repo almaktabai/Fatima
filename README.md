@@ -7,7 +7,7 @@ A private English tutor for one Arabic-speaking beginner. It is an installable w
 | Words | 5 | 6 new words, plus older words that are due for review |
 | Talk with Nour | 15 | Spoken conversation with the animated tutor, who adapts to her level and explains in Arabic |
 | Reading | 5 | Letters, words, sentences, short quizzes |
-| Writing | 5 | Trace letters with a finger, spell, order sentences, type |
+| Writing | 5 | A little finger handwriting, then mostly typing: letters, words and sentences, copied and from memory |
 
 **Listen and translate:** one button for the other person (English or French is detected, then spoken in Arabic), one button for her (Arabic, then spoken in their language).
 
@@ -19,6 +19,7 @@ There are 30 built-in lessons. After that the AI writes a new one each day. Word
    - GitHub Pages: Settings > Pages > Deploy from a branch > `/docs`. On a free GitHub plan the repository must be public.
    - Or keep the repository private and use a free static host such as Cloudflare Pages or Netlify (publish folder: `docs`, no build command).
 2. **Install it on her phone.** iPhone: open the link in Safari > Share > Add to Home Screen. Android: open in Chrome > Install app.
+   The link itself shows her these steps in Arabic.
 3. **Open the installed app** and go to المزيد > المفتاح المجاني. Create a free key at <https://aistudio.google.com/apikey> and paste it there. On iPhone do this in the installed app, not in Safari, because they do not share storage.
 4. In المزيد, choose her dialect, test the voices and add the daily reminder.
 

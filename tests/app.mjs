@@ -36,7 +36,7 @@ const tab = n => page.locator(`nav [data-go=${n}]`).click();
 const fits = async n => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} scrolls sideways`);
 const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('fatima-app-v1')));
 
-await page.goto(url); await page.waitForSelector('.task'); await shot('home'); await fits('home');
+await page.goto(url); await page.getByText('إضافة إلى الشاشة الرئيسية').first().waitFor(); await shot('install'); await fits('install'); await click('المتابعة بدون تثبيت'); await page.waitForSelector('.task'); await shot('home'); await fits('home');
 
 // Setup
 await tab('more'); await shot('more'); await fits('more'); await click('المفتاح المجاني');
@@ -87,11 +87,19 @@ await page.locator('.task').nth(3).click(); await click('تحقّقي'); await p
 const box = await page.locator('canvas').boundingBox(), at = (x, y) => [box.x + x * box.width / 300, box.y + y * box.height / 300];
 for (const stroke of [[[78, 222], [150, 75], [222, 222]], [[100, 180], [200, 180]]]) { await page.mouse.move(...at(...stroke[0])); await page.mouse.down(); for (const p of stroke.slice(1)) await page.mouse.move(...at(...p), { steps: 12 }); await page.mouse.up(); }
 await shot('write'); await click('تحقّقي'); await page.getByText('جميل جداً!').waitFor(); await page.waitForTimeout(1000);
-for (let i = 0; i < 40 && await page.locator('.task').count() === 0; i++) {
-  if (await page.locator('form.card').count()) { await page.fill('form.card input', (await page.locator('form.card .big').innerText()).toLowerCase()); await click('تحقّقي'); await page.waitForTimeout(1400); continue; }
-  if (await page.locator('.tile').count() && !page.tiled) { page.tiled = true; await shot('tiles'); }
+let typed = 0;
+for (let i = 0; i < 60 && await page.locator('.task').count() === 0; i++) {
+  if (await page.locator('.typer').count()) {
+    const input = page.locator('.typer input');
+    if (!typed) { await input.fill('شسي'); await page.getByText('لوحة المفاتيح عربية').waitFor(); await input.fill('a x'); assert.ok(await page.locator('input.bad').count()); await input.fill('a '); await shot('typing'); }
+    const help = page.locator('.typer button', { hasText: 'ساعديني' });
+    if (await help.count()) { assert.match(await page.locator('.copy').innerText(), /_/); await help.click(); }
+    const text = await page.locator('.copy').innerText(); typed++;
+    await input.fill(''); await input.pressSequentially(text.toLowerCase().replace(/[^a-z ]/g, '')); await page.waitForTimeout(1400); continue;
+  }
   if (await page.locator('main button', { hasText: 'تخطّي' }).count()) await click('تخطّي'); else await click('تحقّقي');
 }
+assert.equal(typed, 11);
 assert.ok((await store()).done.write);
 
 // 15 minutes reached -> lesson complete -> next day opens lesson 2

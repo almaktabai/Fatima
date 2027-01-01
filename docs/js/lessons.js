@@ -335,8 +335,8 @@ I can speak English!|أستطيع أن أتكلم الإنجليزية!|آي ك�
 ];
 
 const rows = (s, keys) => s.split('\n').map(r => Object.fromEntries(r.split('|').map((v, i) => [keys[i], v.trim()])));
-export const LESSONS = RAW.map(r => ({
-  title: r.t, goal: r.g, letters: [...r.l],
+export const LESSONS = RAW.map((r, i) => ({
+  title: r.t, goal: r.g, letters: [...r.l], alphabet: i < 9, // the first 9 days introduce all 26 letters
   words: rows(r.w, ['en', 'ar', 'say', 'emoji']),
   lines: rows(r.s, ['en', 'ar', 'say']),
 }));

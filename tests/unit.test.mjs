@@ -5,7 +5,8 @@ import * as st from '../docs/js/store.js';
 import { LESSONS, LETTERS } from '../docs/js/lessons.js';
 import { Vad, toWav } from '../docs/js/audio.js';
 import { rankModels, validLesson, tutorPrompt } from '../docs/js/ai.js';
-import { traceScore } from '../docs/js/activities.js';
+import { typing, marks } from '../docs/js/ui.js';
+import { traceScore, writingPlan } from '../docs/js/activities.js';
 
 test('30 complete lessons that cover the whole alphabet', () => {
   assert.equal(LESSONS.length, 30);
@@ -65,4 +66,14 @@ test('offline list matches the real files', async () => {
   const { readFileSync } = await import('node:fs'); const sw = readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8');
   for (const f of readdirSync(new URL('../docs/js/', import.meta.url))) assert.ok(sw.includes(`'${f.replace('.js', '')}'`), f);
   for (let h = 8; h <= 22; h++) assert.ok(existsSync(new URL(`../docs/reminders/daily-${String(h).padStart(2, '0')}.ics`, import.meta.url)));
+});
+test('writing includes handwriting but is mostly typing, every day', () => {
+  for (const l of LESSONS) { const p = writingPlan(l, 0), hand = p.filter(x => x.kind === 'trace').length; assert.ok(hand >= 2 && hand < p.length / 2, l.title); }
+});
+test('typing ignores capitals and punctuation but catches real mistakes', () => {
+  assert.ok(typing("I don't understand.", 'i dont understand').done); assert.ok(typing("I don't understand.", 'I don’t understand. ').done);
+  assert.deepEqual(typing('milk', 'mi'), { right: 2, wrong: false, done: false, arabic: false });
+  assert.ok(typing('milk', 'mo').wrong); assert.ok(typing('milk', 'milkk').wrong); assert.ok(typing('milk', 'ميلك').arabic);
+  for (const l of LESSONS) for (const x of [...l.words, ...l.lines]) assert.ok(typing(x.en, x.en).done, x.en);
+  assert.deepEqual(marks('ab', 1).map(m => m[1]), ['hit', 'now']);
 });

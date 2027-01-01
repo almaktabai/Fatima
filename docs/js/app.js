@@ -6,13 +6,14 @@ import { voicesFor, say, unlock, hush } from './audio.js';
 import { avatar } from './avatar.js';
 import { talkView } from './talk.js';
 import { translateView } from './translate.js';
+import { installed, installView } from './install.js';
 import { wordsView, readView, writeView } from './activities.js';
 
 const main = document.querySelector('main'), nav = document.querySelector('nav'), title = document.querySelector('#title'), backBtn = document.querySelector('#back');
 let view = null, current = '';
 
-const VIEWS = { home, talk: o => talkView(o), translate: o => translateView(o), more, setup, words: o => wordsView(o), read: o => readView(o), write: o => writeView(o) };
-const TITLES = { home: 'اليوم', talk: 'المحادثة مع نور', translate: 'استمعي وترجمي', more: 'المزيد', setup: 'المفتاح المجاني', words: 'كلمات اليوم', read: 'القراءة', write: 'الكتابة' };
+const VIEWS = { install: () => installView({ onContinue: () => { sessionStorage.setItem('browser', '1'); document.body.classList.remove('landing'); go('home'); } }), home, talk: o => talkView(o), translate: o => translateView(o), more, setup, words: o => wordsView(o), read: o => readView(o), write: o => writeView(o) };
+const TITLES = { install: 'أهلاً فاطمة', home: 'اليوم', talk: 'المحادثة مع نور', translate: 'استمعي وترجمي', more: 'المزيد', setup: 'المفتاح المجاني', words: 'كلمات اليوم', read: 'القراءة', write: 'الكتابة' };
 
 export const lessonNow = () => LESSONS[S.lesson - 1] || S.custom[S.lesson] || LESSONS[(S.lesson - 1) % LESSONS.length];
 
@@ -20,7 +21,7 @@ export const lessonNow = () => LESSONS[S.lesson - 1] || S.custom[S.lesson] || LE
 function go(name) {
   view?.destroy?.(); hush(); document.querySelector('.toast')?.remove();
   rollover(S, dayKey()); save();
-  current = name; title.textContent = TITLES[name]; backBtn.hidden = ['home', 'talk', 'translate', 'more'].includes(name);
+  current = name; title.textContent = TITLES[name]; backBtn.hidden = ['home', 'talk', 'translate', 'more', 'install'].includes(name);
   view = VIEWS[name]({ lesson: lessonNow(), go, finish });
   main.className = name; main.replaceChildren(view.el || view); window.scrollTo(0, 0);
   nav.querySelectorAll('button').forEach(b => b.toggleAttribute('aria-current', b.dataset.go === name));
@@ -121,7 +122,9 @@ load();
 nav.querySelectorAll('button').forEach(b => { b.prepend(icon(b.dataset.icon)); b.addEventListener('click', () => go(b.dataset.go)); });
 backBtn.addEventListener('click', () => go(current === 'setup' ? 'more' : 'home'));
 const start = new URLSearchParams(location.search).get('go');
-go(['talk', 'translate'].includes(start) ? start : 'home');
+const landing = !installed() && !sessionStorage.getItem('browser');
+document.body.classList.toggle('landing', landing);
+go(landing ? 'install' : ['talk', 'translate'].includes(start) ? start : 'home');
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else if (S.completedOn && S.completedOn < dayKey() && current === 'home') go('home'); });
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('offline mode unavailable', e));
