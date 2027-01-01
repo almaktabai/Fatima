@@ -44,15 +44,29 @@ const cat = () => `<path d="M58 244c0-46 24-64 62-64s62 18 62 64Z" fill="#F0913C
     <g class="mouth"><ellipse class="lips" cx="120" cy="158" rx="13" ry="6" fill="#7C2A33" stroke="#B5524A" stroke-width="3"/></g></g>
   <path d="M120 192l-30-13v28ZM120 192l30-13v28Z" fill="#2E62B8"/><circle cx="120" cy="193" r="8" fill="#214A8E"/>`;
 
+const robot = () => `<path d="M34 244c4-40 34-56 86-56s82 16 86 56Z" fill="#E9EFF5"/><path d="M72 196c10 22 86 22 96 0l12 6c-16 34-104 34-120 0Z" fill="#B9C8D8"/><circle cx="120" cy="226" r="10" fill="#3FD0C9"/><circle cx="120" cy="226" r="5" fill="#E8FFFD"/>
+  <path d="M100 166h40v30h-40Z" fill="#7F93A8"/><path d="M100 174h40M100 182h40M100 190h40" stroke="#5E7288" stroke-width="3"/>
+  <g class="head"><path d="M120 46V26" stroke="#7F93A8" stroke-width="5" stroke-linecap="round"/><circle cx="120" cy="21" r="8" fill="#F6C65B"/>
+    <rect x="54" y="98" width="20" height="38" rx="9" fill="#7F93A8"/><rect x="166" y="98" width="20" height="38" rx="9" fill="#7F93A8"/><circle cx="62" cy="117" r="4" fill="#3FD0C9"/><circle cx="178" cy="117" r="4" fill="#3FD0C9"/>
+    <path d="M68 106c0-40 20-60 52-60s52 20 52 60c0 46-22 72-52 72s-52-26-52-72Z" fill="#E9EFF5"/><path d="M120 46c32 0 52 20 52 60 0 46-22 72-52 72 20-12 32-36 32-70 0-34-10-54-32-62Z" fill="#CFDAE6"/>
+    <path d="M80 108c0-24 14-34 40-34s40 10 40 34c0 36-16 58-40 58s-40-22-40-58Z" fill="#F7D9C4"/><path d="M84 92c8-12 20-17 36-17s28 5 36 17" stroke="#3FD0C9" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M81 124h11l6 9M159 124h-11l-6 9" stroke="#C9A58C" stroke-width="2" fill="none"/><circle cx="98" cy="134" r="2" fill="#C9A58C"/><circle cx="142" cy="134" r="2" fill="#C9A58C"/>
+    <g stroke="#5E7288" stroke-width="3.5" fill="none" stroke-linecap="round"><path d="M93 99q9-5 17 0"/><path d="M130 99q9-5 17 0"/></g>
+    <g class="eyes"><ellipse cx="102" cy="114" rx="10" ry="9" fill="#fff"/><ellipse cx="138" cy="114" rx="10" ry="9" fill="#fff"/><g class="pupils"><circle cx="102" cy="114" r="7" fill="#1FA9B8"/><circle cx="138" cy="114" r="7" fill="#1FA9B8"/><circle cx="102" cy="114" r="3" fill="#0E3B49"/><circle cx="138" cy="114" r="3" fill="#0E3B49"/><circle cx="104" cy="111" r="2" fill="#fff"/><circle cx="140" cy="111" r="2" fill="#fff"/></g></g>
+    <path d="M120 118q-4 11 1 13" stroke="#C9A58C" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <path class="smile" d="M107 145q13 11 26 0" stroke="#A8434A" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <g class="mouth"><ellipse class="lips" cx="120" cy="148" rx="13" ry="6" fill="#7C2A33" stroke="#C25560" stroke-width="3"/></g></g>`;
+
 let uid = 0;
 export function avatar(id = tutor().id) {
-  const t = tutor(id), o = { ...BASE, ...LOOKS[t.id] }, clip = `disc${++uid}`, isCat = t.id === 'mishmish';
-  if (isCat) { o.bg = '#B9A5EA'; o.glow = '#D2C5F3'; }
+  const t = tutor(id), o = { ...BASE, ...LOOKS[t.id] }, clip = `disc${++uid}`, draw = { mishmish: cat, ziko: robot }[t.id] || human;
+  if (t.id === 'mishmish') { o.bg = '#B9A5EA'; o.glow = '#D2C5F3'; }
+  if (t.id === 'ziko') { o.bg = '#3E5C8A'; o.glow = '#5A7BAE'; }
   const el = document.createElement('div');
   el.className = 'avatar'; el.dataset.state = 'idle';
   el.setAttribute('role', 'img'); el.setAttribute('aria-label', t.name);
   el.innerHTML = `<svg viewBox="0 0 240 240"><defs><clipPath id="${clip}"><circle cx="120" cy="120" r="112"/></clipPath></defs>
-    <circle class="halo" cx="120" cy="120" r="116"/><g clip-path="url(#${clip})"><rect width="240" height="240" fill="${o.bg}"/><circle cx="196" cy="58" r="44" fill="${o.glow}"/><g class="body">${isCat ? cat() : human(o)}</g></g></svg>`;
+    <circle class="halo" cx="120" cy="120" r="116"/><g clip-path="url(#${clip})"><rect width="240" height="240" fill="${o.bg}"/><circle cx="196" cy="58" r="44" fill="${o.glow}"/><g class="body">${draw(o)}</g></g></svg>`;
   const lips = el.querySelector('.lips');
   let timer = null;
   const shapes = [[12, 3], [14, 8], [10, 9], [15, 5], [8, 7], [13, 2]];

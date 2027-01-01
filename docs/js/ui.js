@@ -34,6 +34,9 @@ export function toast(msg) {
 }
 // Splits mixed Arabic and English text so each part gets its own direction and font.
 export const mixed = t => t.split(/([A-Za-z][A-Za-z0-9'’,.?! -]*[A-Za-z0-9.?!]|[A-Za-z])/).filter(Boolean).map(x => /[A-Za-z]/.test(x) ? en(x) : x);
+// Vowel marks (tashkeel) help the voices read Arabic correctly; on screen plain text is easier to read.
+// Kept: the tanwin of أهلاً and the final kasra of أنتِ / لكِ, as in normal writing.
+export const bare = t => (t || '').replace(/([تك]\u0650)(?![\u0621-\u0652])|[\u064C-\u0652\u0670]/g, (m, feminine) => feminine || '');
 export const slug = s => s.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 // Only letters, digits and single spaces count when checking typing; capitals and punctuation never fail her.

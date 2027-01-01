@@ -11,7 +11,7 @@ A private English tutor for one Arabic-speaking beginner. It is an installable w
 
 **Listen and translate:** one button for the other person (English or French is detected, then spoken in Arabic), one button for her (Arabic, then spoken in their language).
 
-**Tutors:** six characters with their own look, personality and natural Google voice (`docs/js/tutors.js`, `docs/js/avatar.js`). Conversations are live calls with `gemini-live-1` (`docs/js/live.js`). If live calls are unavailable or the free daily limit is reached, the lesson continues turn by turn. English is Canadian; explanations are in Fusha or Jordanian.
+**Tutors:** seven characters with their own look, personality and natural Google voice (`docs/js/tutors.js`, `docs/js/avatar.js`). Conversations are live calls with `gemini-live-1` (`docs/js/live.js`). If live calls are unavailable or the free daily limit is reached, the lesson continues turn by turn. English is Canadian; explanations are in Fusha or Jordanian.
 
 **Voices elsewhere:** lesson words and sentences are recordings in `docs/clips`, made with the open-source Kokoro voice (see `tools/make-clips.py`). Translations use Google's reading voice. The phone's own voice is only a backup.
 

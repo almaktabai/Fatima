@@ -1,8 +1,8 @@
 // Microphone capture (raw PCM -> WAV, works the same on iPhone and Android) and the phone's own voices.
 import { S } from './store.js';
 import { CLIPS } from './clips.js';
-import { slug } from './ui.js';
-import { cloudVoice } from './ai.js';
+import { slug, toast } from './ui.js';
+import { cloudVoice, voiceWhy } from './ai.js';
 
 // Decides when she has started and finished talking, adapting to background noise.
 export class Vad {
@@ -139,20 +139,24 @@ function playUrl(url, rate, onTalk, free) {
     a.play().catch(() => end(me === token ? null : false));
   });
 }
+const WHY = { nokey: 'هذا صوت الهاتف المؤقت. الصوت الطبيعي يحتاج المفتاح المجاني.', offline: 'هذا صوت الهاتف المؤقت، لأن الإنترنت غير متصل.', quota: 'هذا صوت الهاتف المؤقت، لأن حد الأصوات المجاني انتهى الآن.', bad: 'هذا صوت الهاتف المؤقت، لأن الصوت الطبيعي لم يعمل. افحصي الأصوات من صفحة المفتاح.' };
+let told = '';
 // Speaks with the best voice available: recorded clip, then Google's natural voice, then the phone.
-export async function speak(segments, { rate = S.settings.rate, tone = null, onTalk = () => {} } = {}) {
+export async function speak(segments, { rate = S.settings.rate, tone = null, onTalk = () => {}, clip: file = '' } = {}) {
   hush(); session('playback'); const me = token;
   const name = s => slug(s.text).replace(/^letter-zed/, 'letter-z');
-  if (!tone && segments.every(s => s.lang === 'en' && CLIPS.has(name(s)))) {
-    let r = true;
-    for (const s of segments) { r = await playUrl(`clips/${name(s)}.mp3`, rate, onTalk); if (r !== true) break; }
-    if (r !== null) return r;
-  } else {
+  const recorded = segments.every(s => s.lang === 'en' && CLIPS.has(name(s)));
+  const clips = async () => { let r = true; for (const s of segments) { r = await playUrl(`clips/${name(s)}.mp3`, rate, onTalk); if (r !== true) break; } return r; };
+  if (recorded && !tone) { const r = await clips(); if (r !== null) return r; } else {
     const blob = await cloudVoice(segments.map(s => s.text).join(' '), tone);
     if (me !== token) return false;
     if (blob) { const u = URL.createObjectURL(blob), r = await playUrl(u, 1, onTalk, () => URL.revokeObjectURL(u)); if (r !== null) return r; }
   }
   if (me !== token) return false;
+  if (file || recorded) { const r = file ? await playUrl(`clips/${file}.mp3`, 1, onTalk) : await clips(); if (r !== null) return r; }
+  if (me !== token) return false;
+  if (voiceWhy && voiceWhy !== told) { told = voiceWhy; toast(WHY[told]); }
   return phone(segments, { rate, tone, onTalk });
 }
+export const playBlob = b => { hush(); session('playback'); const u = URL.createObjectURL(b); return playUrl(u, 1, () => {}, () => URL.revokeObjectURL(u)); };
 export const say = (text, lang = 'en', rate) => speak([{ lang, text }], rate ? { rate } : {});

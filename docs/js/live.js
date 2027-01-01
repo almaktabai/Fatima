@@ -6,10 +6,10 @@ import { Vad, base64, hush, session } from './audio.js';
 const URL_ = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=';
 export const LIVE_MODEL = 'gemini-live-1';
 
-export function setupMessage({ voice, system }) {
+export function setupMessage({ voice, system, lang }) {
   return { setup: {
     model: `models/${LIVE_MODEL}`,
-    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }, ...(lang && { languageCode: lang }) } }, // without a language Google assumes American English, which spoils the Arabic
     systemInstruction: { parts: [{ text: system }] },
     inputAudioTranscription: {}, outputAudioTranscription: {},
     contextWindowCompression: { slidingWindow: {} },
@@ -28,8 +28,8 @@ const SILENCE = base64(new Uint8Array(1280));
 
 // on: { state(name), level(0-1 of her voice), mouth(0-1 of the tutor), said(text so far), turn({heard, said}), end(kind, error) }
 export class LiveCall {
-  constructor({ voice, system, hello, on }) {
-    Object.assign(this, { on, over: false, ready: false, generating: false, drop: false, sources: new Set(), at: 0, heard: '', said: '', take: [], lastTake: [], now: '', quiet: 0 });
+  constructor({ voice, system, hello, lang, on }) {
+    Object.assign(this, { on, lang, over: false, ready: false, generating: false, drop: false, sources: new Set(), at: 0, heard: '', said: '', take: [], lastTake: [], now: '', quiet: 0 });
     this.start(voice, system, hello).catch(e => this.finish(e?.name === 'NotAllowedError' || e?.name === 'NotFoundError' ? 'mic' : 'lost', e));
   }
   state(s) { if (this.now !== s && !this.over) { this.now = s; this.on.state(s); } }
@@ -47,13 +47,20 @@ export class LiveCall {
     node.port.onmessage = e => this.hearHer(e.data);
     this.mic.createMediaStreamSource(this.stream).connect(node).connect(this.mic.destination);
     this.resetVad();
-    const ws = this.ws = new WebSocket(URL_ + encodeURIComponent(S.apiKey));
-    ws.onopen = () => ws.send(JSON.stringify(setupMessage({ voice, system })));
-    ws.onmessage = async e => { this.queue = (this.queue || Promise.resolve()).then(async () => this.receive(JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text()), hello)).catch(err => console.warn('live', err)); };
-    ws.onclose = e => this.finish(closeKind(e.code, e.reason), e);
-    this.slow = setTimeout(() => { if (!this.ready) this.finish('lost', new Error('slow connection')); }, 12000);
+    this.connect(voice, system, hello);
     const draw = () => { if (this.over) return; if (this.speaking()) { const d = new Uint8Array(this.meter.fftSize); this.meter.getByteTimeDomainData(d); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v - 128)); this.on.mouth(Math.min(1, p / 70)); } this.frame = requestAnimationFrame(draw); };
     draw();
+  }
+  connect(voice, system, hello) {
+    const ws = this.ws = new WebSocket(URL_ + encodeURIComponent(S.apiKey));
+    ws.onopen = () => ws.send(JSON.stringify(setupMessage({ voice, system, lang: this.lang })));
+    ws.onmessage = async e => { this.queue = (this.queue || Promise.resolve()).then(async () => this.receive(JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text()), hello)).catch(err => console.warn('live', err)); };
+    ws.onclose = e => {
+      const kind = closeKind(e.code, e.reason);
+      if (!this.over && !this.ready && this.lang && kind === 'lost') { clearTimeout(this.slow); this.lang = ''; return this.connect(voice, system, hello); } // in case the language setting is refused
+      this.finish(kind, e);
+    };
+    this.slow = setTimeout(() => { if (!this.ready) this.finish('lost', new Error('slow connection')); }, 12000);
   }
   resetVad() { this.vad = new Vad({ silenceMs: 900, idleMs: 0 }); }
   speaking() { return this.out && this.at > this.out.currentTime; }
@@ -116,3 +123,11 @@ export class LiveCall {
   }
   hangUp() { this.finish('bye'); }
 }
+// Opens a call for a moment to see whether live voices work with this key. Resolves 'ok' or what Google answered.
+export const checkLive = () => new Promise(res => {
+  const ws = new WebSocket(URL_ + encodeURIComponent(S.apiKey)), done = r => { clearTimeout(t); ws.onclose = null; try { ws.close(1000); } catch { /* not open */ } res(r); };
+  const t = setTimeout(() => done('no answer after 12 seconds'), 12000);
+  ws.onopen = () => ws.send(JSON.stringify(setupMessage({ voice: 'Sulafat', system: 'Say hello.', lang: 'ar' })));
+  ws.onmessage = async e => { const m = JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text()); if (m.setupComplete) done('ok'); };
+  ws.onclose = e => done(`${e.code} ${e.reason || 'connection closed'}`);
+});

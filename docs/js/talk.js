@@ -1,5 +1,5 @@
 // Conversation with the chosen tutor: a live call, or turn by turn if live calls are not available.
-import { h, en, icon, toast, mixed } from './ui.js';
+import { h, en, icon, toast, mixed, bare } from './ui.js';
 import { S, save, stat, adjustLevel, addWord, dayKey, TALK_GOAL } from './store.js';
 import { talkTurn, coach, tutorPrompt, makeMemory, explain } from './ai.js';
 import { record, speak, hush, say, unlock, micMessage } from './audio.js';
@@ -14,7 +14,7 @@ export function talkView({ lesson, go, finish }) {
   const who = tutor(), face = avatar(), free = !!S.done.talk;
   let alive = true, busy = false, rec = null, started = false, last = null, lastTouch = Date.now(), ctl = null, call = null, drops = 0, watch = null;
   const log = S.history;
-  const caption = h('div', { class: 'caption', 'aria-live': 'polite' }, `${who.hi} اضغطي «ابدئي».`);
+  const caption = h('div', { class: 'caption', 'aria-live': 'polite' }, `${bare(who.hi)} اضغطي «ابدئي».`);
   const heard = h('p', { class: 'heard' }), target = h('div', { class: 'target', hidden: true }), hints = h('div', { class: 'hints' });
   const clock = h('span', { class: 'clock' }), bar = h('i');
   const mic = h('button', { class: 'mic', onclick: onMic }), micLabel = h('p', { class: 'mic-label' });
@@ -67,11 +67,11 @@ export function talkView({ lesson, go, finish }) {
     const earlier = log.slice(-14).map(t => `${t.role === 'model' ? 'TUTOR' : 'FATIMA'}: ${t.text}`).join('\n');
     const system = tutorPrompt(S, lesson, Math.floor(S.talkSec / 60), free, true) + (earlier ? `\n\nEARLIER IN THIS LESSON:\n${earlier}` : '');
     const from = log.length;
-    const mine = call = new LiveCall({ voice: who.voice, system, hello: earlier ? BACK : START, on: {
+    const mine = call = new LiveCall({ voice: who.voice, system, lang: who.id === 'emily' || S.level >= 3 ? '' : 'ar', hello: earlier ? BACK : START, on: {
       state: s => { if (alive && (!call || call === mine)) state(s); },
       level: l => mic.style.setProperty('--level', l),
       mouth: v => face.mouth(v),
-      said: t => { lastTouch = Date.now(); caption.replaceChildren(...mixed(t)); },
+      said: t => { lastTouch = Date.now(); caption.replaceChildren(...mixed(bare(t))); },
       turn: t => heardTurn(t),
       end: (kind, error) => { if (call === mine) { call = null; if (alive) callEnded(kind, error, log.length > from); } },
     } });
@@ -145,7 +145,7 @@ export function talkView({ lesson, go, finish }) {
       if (!alive) return;
       r.speech = (r.speech || []).filter(x => x.text?.trim());
       if (!r.speech.length) throw new Error('empty');
-      log.push({ role: 'user', text: text || r.heard || '(unclear audio)' }, { role: 'model', text: r.speech.map(x => x.text).join(' ') });
+      log.push({ role: 'user', text: text || r.heard || '(unclear audio)' }, { role: 'model', text: bare(r.speech.map(x => x.text).join(' ')) });
       if (log.length > 120) log.splice(0, log.length - 120);
       if (!hidden) S.level = adjustLevel(S.level, r.confused ? 'hard' : r.result);
       for (const w of (r.new_words || []).slice(0, 4)) addWord(S, w, dayKey());
@@ -160,15 +160,15 @@ export function talkView({ lesson, go, finish }) {
     }
   }
   function show(r, spoken) {
-    caption.replaceChildren(...r.speech.flatMap(x => [x.lang === 'en' ? en(x.text) : x.text, ' ']));
+    caption.replaceChildren(...r.speech.flatMap(x => [x.lang === 'en' ? en(x.text) : bare(x.text), ' ']));
     heard.textContent = spoken && r.heard ? `سمعتُ: ${r.heard}` : '';
     card(r);
   }
   function card(r) {
     target.hidden = !r.target?.en;
     if (r.target?.en) target.replaceChildren(h('button', { class: 'hear', 'aria-label': 'استمعي', onclick: () => call ? call.text(`[Say only this once, naturally: "${r.target.en}". Then wait for her to repeat it.]`) : !busy && (stopMic(), state('idle'), say(r.target.en)) }, icon('sound')),
-      h('div', {}, en(r.target.en, 'big'), h('small', {}, r.target.say), h('span', {}, r.target.ar)));
-    hints.replaceChildren(...(r.hints || []).filter(x => x.en && x.en !== r.target?.en).slice(0, 2).map(x => h('button', { class: 'hint', onclick: () => quick(x.en) }, en(x.en), h('small', {}, x.ar))));
+      h('div', {}, en(r.target.en, 'big'), h('small', {}, r.target.say), h('span', {}, bare(r.target.ar))));
+    hints.replaceChildren(...(r.hints || []).filter(x => x.en && x.en !== r.target?.en).slice(0, 2).map(x => h('button', { class: 'hint', onclick: () => quick(x.en) }, en(x.en), h('small', {}, bare(x.ar)))));
   }
   return { el, destroy() {
     alive = false; clearInterval(tick); document.removeEventListener('visibilitychange', onHide); watch?.abort(); call?.hangUp(); stopMic(); ctl?.abort(); hush(); face.stop(); save();

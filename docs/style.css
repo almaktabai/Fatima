@@ -26,6 +26,8 @@ nav button { flex:1; max-width:140px; border:0; background:none; color:var(--sof
 .week { display:flex; justify-content:space-between; padding:0 6px } .week div { display:grid; justify-items:center; gap:2px } .week i { width:36px; height:36px; border-radius:50%; background:#D8E3DF; display:grid; place-items:center } .week .hit i { background:var(--sun) } .week .ic svg { width:20px; height:20px } .week small { color:var(--soft); font-size:13px }
 .stats { text-align:center; color:var(--soft) }
 .next-lesson { width:100%; margin-bottom:16px }
+.needkey { background:#fff; border-radius:16px; padding:14px; margin:14px 0; text-align:center } .needkey p { margin:0 0 10px }
+.report .good { color:#0F6B5C } .report .bad { color:#A3262E; overflow-wrap:anywhere }
 .party { text-align:center; margin-bottom:18px } .party .avatar { width:150px }
 /* avatar */
 .avatar { width:min(230px,30vh); margin:0 auto } .avatar svg { display:block; width:100% } .halo { fill:none; stroke:transparent; stroke-width:7 }

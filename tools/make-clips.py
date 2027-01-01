@@ -11,13 +11,16 @@ os.makedirs(out, exist_ok=True)
 k = Kokoro(model, voices)
 # Words that are said differently alone than in the lesson sentence they come from.
 ALONE = {"live": "lˈɪv.", "close": "klˈoʊz.", "use": "jˈuːz.", "excuse": "ɛkskjˈuːz."}
+# Each tutor's short English hello has its own voice.
+HELLO = {"nour": ("af_heart", 1), "layla": ("af_bella", 1.08), "salma": ("bf_emma", 0.9), "sami": ("am_michael", 0.95), "emily": ("af_nova", 1.08), "mishmish": ("am_puck", 1.08), "ziko": ("am_fenrir", 1.02)}
 made = []
 for slug, text in texts.items():
     path = f"{out}/{slug}.mp3"
     if not os.path.exists(path):
         say = text if text[-1] in ".?!" else text + "."
         ipa = ALONE.get(slug) or k.tokenizer.phonemize(say, "en-us").replace("fˈæɾɪmə", "fˈɑːtɪmə").replace("kjˈuːs mˌiː", "kjˈuːz mˌiː").replace("klˈoʊs ðə", "klˈoʊz ðə")
-        a, rate = k.create(ipa, voice="af_heart", speed=0.95 if " " in text else 0.88, is_phonemes=True)
+        voice, speed = HELLO.get(slug.removeprefix("hello-"), ("af_heart", 0.95 if " " in text else 0.88)) if slug.startswith("hello-") else ("af_heart", 0.95 if " " in text else 0.88)
+        a, rate = k.create(ipa, voice=voice, speed=speed, is_phonemes=True)
         loud = np.flatnonzero(np.abs(a) > 0.01)
         a = a[max(0, loud[0] - 1200): loud[-1] + 3000] * (0.85 / np.abs(a).max())
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", "1", "-i", "-", "-b:a", "40k", path], input=a.astype("float32").tobytes(), check=True)

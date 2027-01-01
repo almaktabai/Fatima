@@ -8,7 +8,7 @@ import { setupMessage, closeKind } from '../docs/js/live.js';
 import { CLIPS } from '../docs/js/clips.js';
 import { Vad, toWav, pick } from '../docs/js/audio.js';
 import { rankModels, validLesson, tutorPrompt } from '../docs/js/ai.js';
-import { typing, marks, slug } from '../docs/js/ui.js';
+import { typing, marks, slug, bare } from '../docs/js/ui.js';
 import { traceScore, writingPlan } from '../docs/js/activities.js';
 
 test('30 complete lessons that cover the whole alphabet', () => {
@@ -90,7 +90,7 @@ test('daily record fills gaps and keeps each day separate', () => {
   assert.deepEqual(st.merge({ v: 1 }).stats, {});
 });
 test('tutors are distinct and shape the prompt; teaching is Canadian, Arabic is Fusha or Jordanian', () => {
-  for (const k of ['id', 'name', 'voice', 'style', 'tone', 'persona']) assert.equal(new Set(TUTORS.map(t => t[k])).size, 6, k);
+  for (const k of ['id', 'name', 'voice', 'style', 'tone', 'persona']) assert.equal(new Set(TUTORS.map(t => t[k])).size, 7, k);
   assert.equal(tutor('gone').id, 'nour');
   const s = st.fresh(); let p = tutorPrompt(s, LESSONS[0], 0); assert.match(p, /You are Nour/); assert.match(p, /Canadian spelling/); assert.match(p, /Fusha/); assert.doesNotMatch(p, /Amman/);
   s.settings.dialect = 'اللهجة الأردنية'; assert.match(tutorPrompt(s, LESSONS[0], 0), /Amman/);
@@ -122,4 +122,10 @@ test('she can open the next lesson the same day, only after finishing', () => {
   assert.equal(st.nextLesson(s), true); assert.equal(s.lesson, 2); assert.deepEqual(s.done, {}); assert.equal(s.talkSec, 0);
   st.finishPart(s, 'words', '2027-01-03'); st.rollover(s, '2027-01-04');
   assert.equal(s.lesson, 2); assert.equal(s.done.words, true, 'an unfinished extra lesson continues tomorrow'); assert.equal(st.streak(s, '2027-01-04'), 1);
+});
+test('voices get vowelled Arabic, the screen gets plain Arabic', () => {
+  assert.equal(bare('أَهْلاً! أَنْتِ كَتَبْتِ الكِتَابَ، لَكِ.'), 'أهلاً! أنتِ كتبتِ الكتاب، لكِ.');
+  for (const t of TUTORS) { assert.match(t.hi, /[\u064B-\u0652]/); assert.doesNotMatch(bare(t.hi), /[\u064C-\u064F\u0651\u0652]/); assert.ok(CLIPS.has(`hello-${t.id}`)); }
+  assert.match(tutorPrompt(st.fresh(), LESSONS[0], 0), /full, correct tashkeel/); assert.doesNotMatch(tutorPrompt(st.fresh(), LESSONS[0], 0, false, true), /full, correct tashkeel/);
+  assert.equal(setupMessage({ voice: 'Leda', system: '', lang: 'ar' }).setup.generationConfig.speechConfig.languageCode, 'ar'); assert.ok(!('languageCode' in setupMessage({ voice: 'Leda', system: '' }).setup.generationConfig.speechConfig));
 });

@@ -1,10 +1,11 @@
 import { h, en, icon, toast } from './ui.js';
 import { S, DIALECTS, load, save, finishPart, nextLesson, rollover, streak, dayKey, addDays, PARTS, TALK_GOAL, exportData, importData, reset } from './store.js';
 import { LESSONS } from './lessons.js';
-import { makeLesson, testKey, explain, forgetModels } from './ai.js';
+import { makeLesson, testKey, explain, forgetModels, checkVoice } from './ai.js';
 import { slug } from './ui.js';
 import { CLIPS } from './clips.js';
-import { voicesFor, say, speak, unlock, hush } from './audio.js';
+import { voicesFor, say, speak, unlock, hush, playBlob } from './audio.js';
+import { checkLive } from './live.js';
 import { avatar } from './avatar.js';
 import { tutor } from './tutors.js';
 import { pickerView } from './picker.js';
@@ -83,14 +84,23 @@ function setup() {
   const input = h('input', { type: 'password', dir: 'ltr', autocomplete: 'off', spellcheck: 'false', value: S.apiKey, 'aria-label': 'Gemini API key', placeholder: 'Paste key here' });
   const note = h('p', { class: 'note', 'aria-live': 'polite' });
   const btn = h('button', { class: 'btn' }, 'Save and test');
+  const report = h('div', { class: 'report' }), check = h('button', { class: 'btn ghost', type: 'button', onclick: voices }, 'Check the voices');
+  async function voices() {
+    if (!S.apiKey) { report.replaceChildren(h('p', {}, 'Add the key first. Without it the tutors cannot use their real voices.')); return; }
+    unlock(); check.disabled = true; report.replaceChildren(h('p', {}, 'Checking the voices…'));
+    const [live, read] = await Promise.all([checkLive(), checkVoice()]);
+    const line = (ok, name, why) => h('p', { class: ok ? 'good' : 'bad' }, `${ok ? '✓' : '✗'} ${name}: ${ok ? 'working' : `not working (${why})`}`);
+    report.replaceChildren(line(live === 'ok', 'Live conversation voice', live), line(!!read.blob, 'Natural reading voice', read.detail));
+    check.disabled = false; if (read.blob) playBlob(read.blob);
+  }
   return h('section', { class: 'panel', dir: 'ltr', lang: 'en' },
     h('p', { lang: 'ar', dir: 'rtl' }, 'هذه الصفحة لزوجك. يحتاجها مرة واحدة فقط.'),
     h('ol', {}, h('li', {}, 'Open ', h('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Google AI Studio'), ' and sign in.'),
       h('li', {}, 'Create an API key. Leave billing off, so it can never charge you.'), h('li', {}, 'Paste it below. It is stored only on this phone.')),
     h('form', { onsubmit: async e => { e.preventDefault(); const old = S.apiKey; S.apiKey = input.value.trim(); forgetModels(); btn.disabled = true; note.textContent = 'Testing…';
-      try { await testKey(); save(); note.textContent = 'It works. Conversation and translation are ready.'; }
+      try { await testKey(); save(); note.textContent = 'It works. Conversation and translation are ready.'; voices(); }
       catch (err) { if (err.kind === 'quota') { save(); note.textContent = 'Key saved, but its free limit is used up right now. Try again in a few minutes.'; } else { S.apiKey = old; note.textContent = `Not saved. ${err.message}`; } }
-      btn.disabled = false; } }, input, btn), note,
+      btn.disabled = false; } }, input, btn), note, check, report,
     h('p', { class: 'fine' }, "On Google's free tier, recordings sent to the tutor and translator may be reviewed and used by Google to improve its products. Avoid bank, medical or other private conversations."));
 }
 

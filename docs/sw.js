@@ -1,5 +1,5 @@
 // Offline copy of the app. Online, always fetch the newest version; offline, use the copy.
-const CACHE = 'fatima-v6';
+const CACHE = 'fatima-v7';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['app', 'ui', 'store', 'lessons', 'ai', 'audio', 'recorder-worklet', 'avatar', 'talk', 'translate', 'activities', 'install', 'progress', 'tutors', 'picker', 'live', 'clips'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

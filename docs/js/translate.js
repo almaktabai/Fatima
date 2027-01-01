@@ -1,5 +1,5 @@
 // Live interpreter: other person (English / French) <-> her (Arabic).
-import { h, en, icon, toast } from './ui.js';
+import { h, en, icon, toast, bare } from './ui.js';
 import { S } from './store.js';
 import { translateThem, translateHer, explain } from './ai.js';
 import { record, speak, hush, unlock, micMessage } from './audio.js';
@@ -37,8 +37,8 @@ export function translateView({ go }) {
   function bubble(i) {
     const play = h('button', { class: 'hear', 'aria-label': 'استمعي مرة أخرى', onclick: () => { if (!rec) voice(i); } }, icon('sound'));
     return h('article', { class: `bubble ${i.me ? 'me' : ''}` },
-      i.me ? [foreign(i.text, i.lang, 'main'), h('p', { class: 'sub' }, i.ar)] : [h('p', { class: 'main' }, i.ar), foreign(i.text, i.lang, 'sub')], play,
-      i === items.at(-1) && i.replies?.length ? h('div', { class: 'hints' }, h('small', {}, 'ردود مقترحة'), i.replies.map(r => h('button', { class: 'hint', onclick: () => push({ me: true, ar: r.ar, text: r.text, lang: i.lang }) }, h('span', {}, r.ar), h('small', { lang: i.lang, dir: 'ltr' }, r.text)))) : null);
+      i.me ? [foreign(i.text, i.lang, 'main'), h('p', { class: 'sub' }, bare(i.ar))] : [h('p', { class: 'main' }, bare(i.ar)), foreign(i.text, i.lang, 'sub')], play,
+      i === items.at(-1) && i.replies?.length ? h('div', { class: 'hints' }, h('small', {}, 'ردود مقترحة'), i.replies.map(r => h('button', { class: 'hint', onclick: () => push({ me: true, ar: r.ar, text: r.text, lang: i.lang }) }, h('span', {}, bare(r.ar)), h('small', { lang: i.lang, dir: 'ltr' }, r.text)))) : null);
   }
   const voice = i => i.me ? speak([{ lang: i.lang, text: i.text }], { rate: 0.95 }) : speak([{ lang: 'ar', text: i.ar }], { rate: 1 });
   function push(i) { if (rec || busy) return; items.push(i); items = items.slice(-40); draw(); voice(i); }
