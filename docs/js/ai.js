@@ -120,7 +120,7 @@ const BANDS = [
   'English, short natural sentences. Arabic only when she is confused.',
   'Natural everyday English. Arabic only when she asks.',
 ];
-export function tutorPrompt(s, lesson, minutes, free) {
+export function tutorPrompt(s, lesson, minutes, free, live = false) {
   const words = Object.values(s.words);
   const weak = words.filter(w => w.box === 0).slice(-12).map(w => w.en).join(', ');
   const known = words.filter(w => w.box > 1).slice(-50).map(w => w.en).join(', ');
@@ -141,21 +141,64 @@ WORDS SHE KNOWS: ${known || 'none yet'}
 WORDS SHE FINDS HARD: ${weak || 'none yet'}
 NOTES FROM EARLIER DAYS: ${s.memory || 'first conversation'}
 
+${live ? `HOW YOU SOUND: ${t.style} This is a real phone call between people who like each other: lively, natural rhythm, real emotion, quick reactions ("آه!", "ممتاز!"), contractions in English. Talk at a normal, fairly quick conversational speed and never like someone reading aloud.${s.settings.rate < 1 ? ' She asked for somewhat slower English.' : ''} Slow down only for the single new phrase you are modelling. Arabic must sound like a native ${s.settings.dialect === JORDAN ? 'from Amman' : 'speaker of Fusha'}, English like a native Canadian, and you move between them smoothly.
+` : ''}
 RULES
-- She is heard through a phone microphone. She may speak Arabic, English or a mix. "heard" = exactly what she said, each language in its own script. Do not invent words: if the audio is silent or unclear, set heard to "" and kindly ask her to say it again.
+- She is heard through a phone microphone. She may speak Arabic, English or a mix.${live ? ' If you could not hear her, say so kindly and ask again.' : ' "heard" = exactly what she said, each language in its own script. Do not invent words: if the audio is silent or unclear, set heard to "" and kindly ask her to say it again.'}
 - Judge honestly. If a word was clearly wrong, say so gently, model it, and have her try again, at most twice; then move on.
-- If she says in any language that she does not understand (ما فهمت, لم أفهم, مش فاهمة, شنو, what?), set confused true and explain again ENTIRELY in Arabic, more simply, with an everyday example. Then return to one small English step.
+- If she says in any language that she does not understand (ما فهمت, لم أفهم, مش فاهمة, شو يعني, what?), ${live ? '' : 'set confused true and '}explain again ENTIRELY in Arabic, more simply, with an everyday example. Then return to one small English step.
 - If she asks something in Arabic, answer it in Arabic.
-- Keep each turn short: at most 3 sentences, and end with exactly one thing for her to say or answer.
-- "speech" is read aloud by separate Arabic and English voices. Put every English word in its own "en" item and every Arabic phrase in an "ar" item, in speaking order. Never mix scripts in one item. No emoji, no markdown.
+- Keep each turn short: at most 3 sentences, and end with exactly one thing for her to say or answer. Then stop and wait.
+- Text in [square brackets] is a stage direction from the app, never her words: follow it without mentioning it.
+${live ? '' : `- "speech" is read aloud by separate Arabic and English voices. Put every English word in its own "en" item and every Arabic phrase in an "ar" item, in speaking order. Never mix scripts in one item. No emoji, no markdown.
 - "target" = the English you want her to say next, its Arabic meaning, and "say" = its pronunciation in Arabic letters. Use empty strings if there is none.
 - "hints" = 2 possible replies she could say now.
 - "new_words" = only useful English words you truly taught in this turn, otherwise [].
 - "result" = how her last reply went: easy, good, hard, or none if there was nothing to judge.
-- Never ask for real private information such as card numbers, passwords or her full address.`;
+`}- Never ask for real private information such as card numbers, passwords or her full address.`;
 }
 
 export const talkTurn = (o) => ask({ schema: TUTOR_SCHEMA, ...o });
+
+// During a live call this fills in the card on screen and judges her answer, without slowing the voice down.
+const COACH_SCHEMA = obj({ result: TUTOR_SCHEMA.properties.result, target: word, hints: arr(word), new_words: arr(word) });
+export const coach = (s, lesson, turns, signal) => ask({
+  signal, schema: COACH_SCHEMA, temperature: 0.2,
+  system: `You watch a spoken lesson between an English tutor and Fatima, an Arabic-speaking beginner (level ${s.level.toFixed(1)} of 5), and prepare the helper card on her screen. Lesson: ${lesson.goal} ${CANADIAN}
+"result" = how her LAST reply went for her level: easy, good, hard (wrong, or she did not understand), or none if she has not answered. Her words come from automatic transcription, so forgive spelling.
+"target" = the English phrase the tutor's last message asks her to say, "ar" its meaning, "say" its pronunciation in Arabic letters; empty strings if none.
+"hints" = 2 short replies she could give now, same fields. "new_words" = useful English words the tutor taught in the last message, otherwise [].`,
+  text: turns.slice(-6).map(t => `${t.role === 'model' ? 'TUTOR' : 'FATIMA'}: ${t.text}`).join('\n'),
+});
+
+// Google's natural reading voices. Results are kept on the phone, so nothing is requested twice.
+// Returns a WAV blob, or null (offline, no key, daily free limit) so the caller can use its backup.
+let voiceRest = 0;
+export async function cloudVoice(text, tone) {
+  if (!S.apiKey || !text.trim() || navigator.onLine === false) return null;
+  const voice = tone?.voice || 'Sulafat', style = `${tone?.style || 'Clear, friendly and natural.'} Conversational speed, never like reading aloud. English with a Canadian accent${S.settings.dialect === JORDAN ? ', Arabic as spoken in Jordan' : ''}.`;
+  const id = `https://voice.local/${encodeURIComponent(`${voice}|${S.settings.dialect === JORDAN ? 'jo' : 'fu'}|${text}`)}`;
+  const store = await globalThis.caches?.open('voices-v1').catch(() => null), hit = await store?.match(id);
+  if (hit) return hit.blob();
+  if (Date.now() < voiceRest) return null;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 7000);
+  try {
+    for (const model of ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts']) {
+      const { status, data } = await http('interactions', { model, store: false,
+        input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style }] }] }],
+        response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice }] } }, ctl.signal);
+      const b64 = (data.steps || []).flatMap(x => x.content || []).filter(x => x.type === 'audio' && x.data).at(-1)?.data;
+      if (status === 200 && b64) {
+        const blob = new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'audio/wav' });
+        store?.put(id, new Response(blob)).catch(() => {});
+        return blob;
+      }
+      if (status !== 429) console.warn('voice', model, status, data.error?.message);
+    }
+    voiceRest = Date.now() + 10 * 60000; // both refused: use the backup for a while instead of waiting every time
+  } catch (e) { console.warn('voice', e.message); } finally { clearTimeout(timer); }
+  return null;
+}
 
 export const makeMemory = (s, turns) => ask({
   system: 'You keep short private notes for an English tutor. Write in English, under 90 words: what the student can now say, what was hard, mistakes to revisit, and harmless interests she mentioned. Merge with the earlier notes. Do not record health, financial, address or other sensitive details.',

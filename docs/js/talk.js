@@ -1,26 +1,30 @@
-// Conversation with the chosen tutor.
-import { h, en, icon, toast } from './ui.js';
+// Conversation with the chosen tutor: a live call, or turn by turn if live calls are not available.
+import { h, en, icon, toast, mixed } from './ui.js';
 import { S, save, stat, adjustLevel, addWord, dayKey, TALK_GOAL } from './store.js';
-import { talkTurn, tutorPrompt, makeMemory, explain } from './ai.js';
+import { talkTurn, coach, tutorPrompt, makeMemory, explain } from './ai.js';
 import { record, speak, hush, say, unlock, micMessage } from './audio.js';
 import { avatar } from './avatar.js';
 import { tutor } from './tutors.js';
+import { LiveCall } from './live.js';
+
+let noLiveUntil = 0;
+const START = '[The call starts now. Greet her by name, say the topic in one sentence, and begin.]', BACK = '[She has just come back to the same lesson. Welcome her back in one short sentence and continue.]';
 
 export function talkView({ lesson, go, finish }) {
   const who = tutor(), face = avatar(), free = !!S.done.talk;
-  let alive = true, busy = false, rec = null, started = false, last = null, lastTouch = Date.now(), ctl = null;
+  let alive = true, busy = false, rec = null, started = false, last = null, lastTouch = Date.now(), ctl = null, call = null, drops = 0, watch = null;
   const log = S.history;
   const caption = h('div', { class: 'caption', 'aria-live': 'polite' }, `${who.hi} اضغطي «ابدئي».`);
   const heard = h('p', { class: 'heard' }), target = h('div', { class: 'target', hidden: true }), hints = h('div', { class: 'hints' });
   const clock = h('span', { class: 'clock' }), bar = h('i');
   const mic = h('button', { class: 'mic', onclick: onMic }), micLabel = h('p', { class: 'mic-label' });
   const input = h('input', { type: 'text', 'aria-label': 'اكتبي ردك', placeholder: 'اكتبي هنا…', dir: 'auto' });
-  const typing = h('form', { class: 'typing', hidden: true, onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (t && !busy) { input.value = ''; stopMic(); turn({ text: t }); } } }, input, h('button', { class: 'btn small' }, 'أرسلي'));
+  const typing = h('form', { class: 'typing', hidden: true, onsubmit: e => { e.preventDefault(); const t = input.value.trim(); if (t && !busy) { input.value = ''; quick(t); } } }, input, h('button', { class: 'btn small' }, 'أرسلي'));
   const tools = h('div', { class: 'tools', hidden: true },
     h('button', { class: 'chip strong', onclick: () => quick('ما فهمت. اشرحي لي بالعربية ببساطة أكثر.') }, 'ما فهمت'),
-    h('button', { class: 'chip', onclick: () => replay(S.settings.rate) }, 'أعيدي'),
-    h('button', { class: 'chip', onclick: () => replay(0.55) }, 'ببطء'),
-    h('button', { class: 'chip', onclick: () => { typing.hidden = !typing.hidden; if (!typing.hidden) input.focus(); } }, 'كتابة'));
+    h('button', { class: 'chip', onclick: () => call ? call.replay() : replay(S.settings.rate) }, 'أعيدي'),
+    h('button', { class: 'chip', onclick: () => call ? call.text('[Repeat your last English phrase once more, slowly and clearly, then continue.]') : replay(0.6) }, 'ببطء'),
+    h('button', { class: 'chip', onclick: () => { typing.hidden = !typing.hidden; if (!typing.hidden) input.focus(); } }, 'كتابة'), h('button', { class: 'chip end', hidden: true, onclick: () => call?.hangUp() }, 'إنهاء'));
 
   const swap = h('button', { class: 'chip swap', onclick: () => go('tutors') }, 'تغيير المعلم');
   const el = h('section', { class: 'talk' },
@@ -43,20 +47,70 @@ export function talkView({ lesson, go, finish }) {
   }
   function state(s) {
     face.set(s);
-    mic.className = `mic ${s}`; mic.disabled = s === 'thinking';
-    mic.replaceChildren(started ? icon(s === 'listening' ? 'stop' : 'mic') : 'ابدئي');
-    mic.setAttribute('aria-label', !started ? 'ابدئي' : s === 'listening' ? 'انتهيت من الكلام' : 'تكلمي');
-    micLabel.textContent = !started ? '' : { idle: 'اضغطي وتكلمي', listening: 'أسمعك… تكلمي', thinking: `${who.name} ${who.male ? 'يفكر' : 'تفكر'}…`, speaking: 'لحظة…' }[s];
+    mic.className = `mic ${s}`; mic.disabled = s === 'thinking' || s === 'connecting'; tools.querySelector('.end').hidden = !call;
+    mic.replaceChildren(started ? icon(s === 'listening' && !call ? 'stop' : 'mic') : log.length ? 'تابعي' : 'ابدئي');
+    mic.setAttribute('aria-label', !started ? (log.length ? 'تابعي' : 'ابدئي') : s === 'listening' ? 'انتهيت من الكلام' : 'تكلمي');
+    micLabel.textContent = !started ? '' : { idle: 'اضغطي وتكلمي', listening: 'أسمعك… تكلمي', thinking: `${who.name} ${who.male ? 'يفكر' : 'تفكر'}…`, speaking: call ? 'اضغطي لتتكلمي الآن' : 'لحظة…', connecting: `نتصل بـ${who.name}…` }[s];
   }
   function stopMic() { rec?.cancel(); rec = null; }
 
   function onMic() {
     lastTouch = Date.now();
     if (!S.apiKey) return go('setup');
-    if (!started) { started = true; unlock(); tools.hidden = false; swap.hidden = true; return log.length ? turn({ text: '[She has just come back to the same lesson. Welcome her back in one sentence and continue.]', hidden: true }) : turn({ text: '[The call starts now. Greet her by name, say the topic in one sentence, and begin.]', hidden: true }); }
+    if (!started && navigator.onLine === false) return toast(explain({ kind: 'offline' }));
+    if (!started) { started = true; drops = 0; tools.hidden = false; swap.hidden = true; if (Date.now() >= noLiveUntil) return startCall(); unlock(); return log.length ? turn({ text: BACK, hidden: true }) : turn({ text: START, hidden: true }); }
+    if (call) return call.now === 'speaking' ? call.interrupt() : call.now === 'listening' && call.doneTalking();
     if (rec) return rec.stop();
     if (!busy) listen();
   }
+  function startCall() {
+    const earlier = log.slice(-14).map(t => `${t.role === 'model' ? 'TUTOR' : 'FATIMA'}: ${t.text}`).join('\n');
+    const system = tutorPrompt(S, lesson, Math.floor(S.talkSec / 60), free, true) + (earlier ? `\n\nEARLIER IN THIS LESSON:\n${earlier}` : '');
+    const from = log.length;
+    const mine = call = new LiveCall({ voice: who.voice, system, hello: earlier ? BACK : START, on: {
+      state: s => { if (alive && (!call || call === mine)) state(s); },
+      level: l => mic.style.setProperty('--level', l),
+      mouth: v => face.mouth(v),
+      said: t => { lastTouch = Date.now(); caption.replaceChildren(...mixed(t)); },
+      turn: t => heardTurn(t),
+      end: (kind, error) => { if (call === mine) { call = null; if (alive) callEnded(kind, error, log.length > from); } },
+    } });
+    state(mine.now || 'connecting');
+  }
+  function heardTurn({ heard: her, said }) {
+    lastTouch = Date.now();
+    if (her) { log.push({ role: 'user', text: her }); heard.textContent = `سمعتُ: ${her}`; } else heard.textContent = '';
+    log.push({ role: 'model', text: said });
+    if (log.length > 120) log.splice(0, log.length - 120);
+    save();
+    watch?.abort(); const w = watch = new AbortController();
+    coach(S, lesson, log, w.signal).then(r => {
+      if (!alive || w.signal.aborted) return;
+      if (her) S.level = adjustLevel(S.level, r.result);
+      for (const x of (r.new_words || []).slice(0, 4)) addWord(S, x, dayKey());
+      save(); card(r);
+    }).catch(() => { if (alive && !w.signal.aborted) card({}); });
+  }
+  function callEnded(kind, error, talked) {
+    if (kind !== 'bye' && kind !== 'idle') console.warn('call ended', kind, error?.reason || error?.message || error?.code || '');
+    if (kind === 'lost' && talked && navigator.onLine !== false && !document.hidden && drops++ < 2) return startCall();
+    mic.style.setProperty('--level', 0); face.mouth(0);
+    if (kind === 'lost' || kind === 'quota') {
+      if (navigator.onLine === false) toast(explain({ kind: 'offline' }));
+      else { // carry on turn by turn
+        if (kind === 'quota') noLiveUntil = Date.now() + 30 * 60000;
+        toast('المكالمة المباشرة غير متاحة الآن. سنكمل بالطريقة العادية.');
+        return turn({ text: log.length ? BACK : START, hidden: true });
+      }
+    }
+    if (kind === 'mic') toast(micMessage(error));
+    if (kind === 'idle') toast('توقفت المكالمة لأنني لم أسمعك. اضغطي «تابعي» متى شئتِ.');
+    started = false; tools.hidden = true; swap.hidden = false; state('idle');
+    if (kind === 'key') { toast(explain({ kind })); go('setup'); }
+  }
+  const onHide = () => { if (document.hidden) call?.hangUp(); };
+  document.addEventListener('visibilitychange', onHide);
+
   async function listen() {
     if (!alive || rec) return;
     hush(); face.talk(false); state('listening');
@@ -68,7 +122,7 @@ export function talkView({ lesson, go, finish }) {
     if (got) return turn({ audio: got.audio });
     if (!cancelled) state('idle');
   }
-  function quick(text) { lastTouch = Date.now(); if (busy) return; stopMic(); turn({ text }); }
+  function quick(text) { lastTouch = Date.now(); if (call) return call.text(text); if (busy) return; stopMic(); turn({ text }); }
   async function play(rate) {
     if (!last) return;
     state('speaking');
@@ -108,13 +162,16 @@ export function talkView({ lesson, go, finish }) {
   function show(r, spoken) {
     caption.replaceChildren(...r.speech.flatMap(x => [x.lang === 'en' ? en(x.text) : x.text, ' ']));
     heard.textContent = spoken && r.heard ? `سمعتُ: ${r.heard}` : '';
+    card(r);
+  }
+  function card(r) {
     target.hidden = !r.target?.en;
-    if (r.target?.en) target.replaceChildren(h('button', { class: 'hear', 'aria-label': 'استمعي', onclick: () => { if (!busy) { stopMic(); state('idle'); say(r.target.en); } } }, icon('sound')),
+    if (r.target?.en) target.replaceChildren(h('button', { class: 'hear', 'aria-label': 'استمعي', onclick: () => call ? call.text(`[Say only this once, naturally: "${r.target.en}". Then wait for her to repeat it.]`) : !busy && (stopMic(), state('idle'), say(r.target.en)) }, icon('sound')),
       h('div', {}, en(r.target.en, 'big'), h('small', {}, r.target.say), h('span', {}, r.target.ar)));
     hints.replaceChildren(...(r.hints || []).filter(x => x.en && x.en !== r.target?.en).slice(0, 2).map(x => h('button', { class: 'hint', onclick: () => quick(x.en) }, en(x.en), h('small', {}, x.ar))));
   }
   return { el, destroy() {
-    alive = false; clearInterval(tick); stopMic(); ctl?.abort(); hush(); face.stop(); save();
+    alive = false; clearInterval(tick); document.removeEventListener('visibilitychange', onHide); watch?.abort(); call?.hangUp(); stopMic(); ctl?.abort(); hush(); face.stop(); save();
     // Once a lesson's conversation is long enough, keep short notes for next time.
     const turns = log.slice(S.noted || 0);
     if (started && turns.length >= 10 && S.apiKey) {

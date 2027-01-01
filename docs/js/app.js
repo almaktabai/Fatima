@@ -2,6 +2,8 @@ import { h, en, icon, toast } from './ui.js';
 import { S, DIALECTS, load, save, finishPart, rollover, streak, dayKey, addDays, PARTS, TALK_GOAL, exportData, importData, reset } from './store.js';
 import { LESSONS } from './lessons.js';
 import { makeLesson, testKey, explain, forgetModels } from './ai.js';
+import { slug } from './ui.js';
+import { CLIPS } from './clips.js';
 import { voicesFor, say, speak, unlock, hush } from './audio.js';
 import { avatar } from './avatar.js';
 import { tutor } from './tutors.js';
@@ -94,7 +96,7 @@ function more() {
   const field = (label, ctl) => h('label', { class: 'field' }, h('span', {}, label), ctl);
   const select = (opts, val, fn) => h('select', { onchange: e => fn(e.target.value) }, opts.map(([v, t]) => h('option', { value: v, selected: String(v) === String(val) }, t)));
   const box = h('div', {});
-  const voices = () => box.replaceChildren(...[['ar', 'صوت العربية', 'مرحباً فاطمة'], ['en', 'صوت الإنجليزية', 'Hello Fatima'], ['fr', 'صوت الفرنسية', 'Bonjour Fatima']].map(([l, label, test]) => {
+  const voices = () => box.replaceChildren(...[['ar', 'العربية', 'مرحباً فاطمة'], ['en', 'الإنجليزية', 'Hello Fatima'], ['fr', 'الفرنسية', 'Bonjour Fatima']].map(([l, label, test]) => {
     const list = voicesFor(l);
     return field(label, list.length ? select([['', 'تلقائي'], ...list.map(v => [v.voiceURI, v.name])], S.settings.voices[l] || '', v => { S.settings.voices[l] = v; save(); say(test, l); }) : h('small', {}, 'غير موجود. أضيفيه من إعدادات الصوت في الهاتف.'));
   }));
@@ -114,8 +116,9 @@ function more() {
     h('h2', {}, 'المعلم'),
     h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => go('tutors') }, `${tutor().name} · اختاري معلماً آخر`)),
     field('لهجة الشرح', select(DIALECTS.map(x => [x, x]), S.settings.dialect, v => set('dialect', v))),
-    field('سرعة الكلام الإنجليزي', select([[0.6, 'بطيء جداً'], [0.8, 'بطيء'], [1, 'عادي']], S.settings.rate, v => { set('rate', +v); say('How are you today?'); })),
-    field('الاستماع إليك تلقائياً بعد كلام المعلم', select([[1, 'نعم'], [0, 'لا، أضغط بنفسي']], S.settings.handsfree ? 1 : 0, v => set('handsfree', v === '1'))), box,
+    field('سرعة الكلام', select([[0.75, 'بطيء'], [1, 'طبيعي'], [1.15, 'سريع']], S.settings.rate, v => { set('rate', +v); say('How are you today?'); })),
+    field('الاستماع إليك تلقائياً بعد كلام المعلم', select([[1, 'نعم'], [0, 'لا، أضغط بنفسي']], S.settings.handsfree ? 1 : 0, v => set('handsfree', v === '1'))),
+    h('details', {}, h('summary', {}, 'أصوات الهاتف الاحتياطية'), h('p', { class: 'fine' }, 'تُستخدم فقط بدون إنترنت أو عند انتهاء الحد المجاني.'), box),
     h('h2', {}, 'التقدم والمفتاح'),
     h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => go('setup') }, 'المفتاح المجاني'),
       h('button', { class: 'btn ghost', onclick: backup }, 'حفظ نسخة احتياطية'), h('button', { class: 'btn ghost', onclick: () => file.click() }, 'استعادة نسخة'), file,
@@ -127,6 +130,10 @@ async function backup() {
   const a = h('a', { href: URL.createObjectURL(f), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// Quietly saves the recordings for this lesson and the next, so they work outside without internet.
+async function saveClips() {
+  for (const l of [lessonNow(), LESSONS[S.lesson]]) if (l) for (const t of [...l.words, ...l.lines].map(x => x.en).concat(l.letters.map(c => `letter ${c}`), l.lines.flatMap(x => x.en.split(' ')))) if (CLIPS.has(slug(t))) await fetch(`clips/${slug(t)}.mp3`).catch(() => {});
+}
 load();
 nav.querySelectorAll('button').forEach(b => { b.prepend(icon(b.dataset.icon)); b.addEventListener('click', () => go(b.dataset.go)); });
 backBtn.addEventListener('click', () => go(current === 'setup' ? 'more' : 'home'));
@@ -136,4 +143,4 @@ document.body.classList.toggle('landing', landing);
 go(landing ? 'install' : ['talk', 'translate'].includes(start) ? start : first());
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else if (current === 'home' && shownDay !== dayKey()) go('home'); });
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('offline mode unavailable', e));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => setTimeout(saveClips, 4000)).catch(e => console.warn('offline mode unavailable', e));

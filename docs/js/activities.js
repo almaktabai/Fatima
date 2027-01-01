@@ -4,8 +4,8 @@ import { S, save, addWord, gradeWord, dueWords, dayKey } from './store.js';
 import { LETTERS } from './lessons.js';
 import { say, hush, unlock } from './audio.js';
 
-const hear = (text, rate) => h('button', { class: 'hear', 'aria-label': 'استمعي', onclick: () => say(text, 'en', rate) }, icon('sound'));
-const sound = c => /^z$/i.test(c) ? 'zed' : c; // Canadian, whatever voice the phone has
+const hear = text => h('button', { class: 'hear', 'aria-label': 'استمعي', onclick: () => say(text) }, icon('sound'));
+const sound = c => /^[a-z]$/i.test(c) ? `letter ${c.toUpperCase() === 'Z' ? 'Zed' : c}` : c; // "A" the letter, not "a" the word
 const next = (label, fn, attrs = {}) => h('button', { class: 'btn', onclick: fn, ...attrs }, label);
 
 // Runs a list of step builders one after another. A builder gets `done` and returns an element.
@@ -63,7 +63,7 @@ export function readView({ lesson, finish }) {
     ...(letters.length > 1 ? letters.slice(0, 2).map(c => done => choice([h('p', { class: 'ask' }, 'استمعي ثم اختاري ما سمعتِ'), hear(`${sound(c)}.`)], c, letters, o => en(/\d/.test(o) ? o : `${o} ${o.toLowerCase()}`, 'big'), done)) : []),
     ...shuffle(lesson.words).slice(0, 3).map(w => done => choice([h('p', { class: 'ask' }, 'اقرئي الكلمة واختاري معناها'), en(w.en, 'huge'), hear(w.en)], w, some(lesson.words, w, 3), o => `${o.emoji} ${o.ar}`, done)),
     ...lesson.lines.map(l => done => { const ar = h('p', { class: 'mean', hidden: true }, l.ar); return h('div', { class: 'card' }, h('p', { class: 'ask' }, 'اقرئي الجملة بصوت عالٍ. اضغطي أي كلمة لسماعها.'),
-      h('p', { class: 'sentence', dir: 'ltr', lang: 'en' }, l.en.split(' ').map(w => h('button', { class: 'word', onclick: () => say(w, 'en', 0.7) }, w))),
+      h('p', { class: 'sentence', dir: 'ltr', lang: 'en' }, l.en.split(' ').map(w => h('button', { class: 'word', onclick: () => say(w) }, w))),
       h('p', { class: 'say' }, l.say), ar, h('div', { class: 'row' }, hear(l.en), h('button', { class: 'btn ghost', onclick: () => { ar.hidden = !ar.hidden; } }, 'المعنى'), next('التالي', done))); }),
     ...shuffle(lesson.lines).slice(0, 2).map(l => done => choice([h('p', { class: 'ask' }, 'ماذا تعني هذه الجملة؟'), en(l.en, 'big'), hear(l.en)], l, some(lesson.lines, l, 3), o => o.ar, done)),
   ];
@@ -107,7 +107,7 @@ function trace(ch) {
 }
 // Typing on the phone's own keyboard, with every letter marked as she goes.
 // memory: the English is hidden; she hears it and sees the Arabic. A hint shows it.
-function typeIt(ask, x, { memory = false, rate = 0.7 } = {}) {
+function typeIt(ask, x, { memory = false } = {}) {
   return done => {
     let open = !memory, over = false;
     const input = h('input', { type: 'text', lang: 'en', dir: 'ltr', inputmode: 'text', enterkeyhint: 'done', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'اكتبي بالإنجليزية' });
@@ -125,10 +125,10 @@ function typeIt(ask, x, { memory = false, rate = 0.7 } = {}) {
     const hint = memory && h('button', { class: 'btn ghost', type: 'button', onclick: e => { open = true; e.currentTarget.remove(); check(); input.focus(); } }, 'ساعديني');
     draw(0);
     setTimeout(() => input.isConnected && input.focus({ preventScroll: true }), 50);
-    if (memory) say(x.en, 'en', rate);
+    if (memory) say(x.en);
     return h('form', { class: 'card typer', onsubmit: e => { e.preventDefault(); check(); } },
       h('p', { class: 'ask' }, ask), x.ar && h('p', { class: 'mean' }, x.ar, ' ', x.emoji || ''), line, input, note,
-      h('div', { class: 'row' }, hear(x.en, rate), hint, h('button', { class: 'btn ghost', type: 'button', onclick: done }, 'تخطّي')));
+      h('div', { class: 'row' }, hear(x.en), hint, h('button', { class: 'btn ghost', type: 'button', onclick: done }, 'تخطّي')));
   };
 }
 // A little handwriting first, then mostly typing.

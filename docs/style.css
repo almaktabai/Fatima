@@ -31,7 +31,7 @@ nav button { flex:1; max-width:140px; border:0; background:none; color:var(--sof
 .avatar .mouth { display:none } .avatar.talking .mouth { display:block } .avatar.talking .smile { display:none }
 .avatar .eyes { transform-origin:120px 117px; animation:blink 4.6s infinite } .avatar .body { animation:breathe 4s ease-in-out infinite }
 .avatar .head,.avatar .pupils { transition:transform .5s; transform-origin:120px 170px }
-[data-state=listening] .halo { stroke:var(--sun) } [data-state=speaking] .halo { stroke:var(--main) } [data-state=listening] .head { transform:rotate(-4deg) } [data-state=thinking] .pupils { transform:translate(3px,-4px) } [data-state=thinking] .head { transform:rotate(3deg) }
+[data-state=listening] .halo { stroke:var(--sun) } [data-state=speaking] .halo { stroke:var(--main) } [data-state=listening] .head { transform:rotate(-4deg) } [data-state=connecting] .halo { stroke:var(--sun); stroke-dasharray:20 16 } [data-state=thinking] .pupils { transform:translate(3px,-4px) } [data-state=thinking] .head { transform:rotate(3deg) }
 @keyframes blink { 0%,95%,100% { transform:scaleY(1) } 97.5% { transform:scaleY(.08) } } @keyframes breathe { 50% { transform:translateY(2px) } }
 /* choosing a tutor */
 .mine { border:0; background:none; color:#fff; padding:0; display:grid; justify-items:center; gap:4px; flex:none } .mine small { text-decoration:underline; text-underline-offset:3px } .hero>div { min-width:0 }
@@ -47,6 +47,7 @@ nav button { flex:1; max-width:140px; border:0; background:none; color:var(--sof
 .dock { position:sticky; bottom:calc(64px + env(safe-area-inset-bottom)); display:grid; justify-items:center; gap:6px; margin:0 -16px; padding:10px 16px; background:var(--bg); z-index:2 } .talk .avatar { width:min(190px,22vh) } .mic-label { color:var(--soft); min-height:1.6em }
 .mic { width:80px; height:80px; border-radius:50%; border:0; background:var(--main); color:#fff; font-weight:700; font-size:20px; display:grid; place-items:center; box-shadow:0 0 0 calc(var(--level,0)*22px) rgb(246 198 91/.65) } .mic .ic svg { width:38px; height:38px } .mic.listening { background:var(--rose) } .mic:not(.listening) { --level:0 !important }
 .tools { display:flex; flex-wrap:wrap; gap:8px; justify-content:center } .chip { border:1.5px solid var(--line); background:var(--card); border-radius:99px; padding:8px 16px; min-height:46px } .chip.strong,.chip[aria-pressed=true] { background:var(--sun); border-color:var(--sun); font-weight:700 }
+.tools .chip { padding:8px 11px; font-size:16px } .tools { gap:6px }
 .typing { display:flex; gap:8px; width:100% } input,select { width:100%; min-width:0; border:2px solid var(--line); border-radius:14px; background:var(--card); padding:10px 14px; min-height:52px }
 /* translate */
 .translate { display:flex; flex-direction:column; gap:12px; padding-bottom:150px } .langrow { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px } .langs { display:flex; gap:8px }
@@ -74,6 +75,7 @@ nav button { flex:1; max-width:140px; border:0; background:none; color:var(--sof
 .topics { list-style:none; padding:0; margin:10px 0 0; display:flex; flex-wrap:wrap; gap:8px } .topics li { border:1.5px solid var(--line); color:var(--soft); border-radius:99px; padding:4px 12px; font-size:15px } .topics .hit { background:#CFE3DC; border-color:#CFE3DC; color:var(--ink); font-weight:700 } .topics .ic { vertical-align:-3px; margin-inline-end:4px } .topics .ic svg { width:16px; height:16px }
 .progress details { padding:4px } .progress summary { min-height:44px; cursor:pointer } .progress table { width:100%; border-collapse:collapse; font-size:15px } .progress th,.progress td { text-align:start; padding:7px 4px; border-bottom:1px solid var(--line) } .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 /* settings */
-.panel { display:grid; gap:14px; min-width:0 } .panel h2 { font-size:20px; margin-top:10px } .panel .row { justify-content:flex-start } .panel form { display:grid; gap:12px } .panel ol { margin:0; padding-inline-start:24px } .panel a:not(.btn) { color:var(--main) } .field { display:grid; gap:4px } .fine { font-size:15px; color:var(--soft) }
+.panel { display:grid; gap:14px; min-width:0 } .panel h2 { font-size:20px; margin-top:10px } .panel summary { min-height:44px; cursor:pointer } .panel details .field { margin-top:10px }
+.panel .row { justify-content:flex-start } .panel form { display:grid; gap:12px } .panel ol { margin:0; padding-inline-start:24px } .panel a:not(.btn) { color:var(--main) } .field { display:grid; gap:4px } .fine { font-size:15px; color:var(--soft) }
 .toast { position:fixed; inset:calc(14px + env(safe-area-inset-top)) 16px auto; margin:auto; max-width:500px; background:var(--ink); color:#fff; border-radius:16px; padding:14px 18px; z-index:9; text-align:center }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important } }

@@ -4,9 +4,11 @@ import { existsSync, readdirSync } from 'node:fs';
 import * as st from '../docs/js/store.js';
 import { LESSONS, LETTERS } from '../docs/js/lessons.js';
 import { TUTORS, tutor } from '../docs/js/tutors.js';
+import { setupMessage, closeKind } from '../docs/js/live.js';
+import { CLIPS } from '../docs/js/clips.js';
 import { Vad, toWav, pick } from '../docs/js/audio.js';
 import { rankModels, validLesson, tutorPrompt } from '../docs/js/ai.js';
-import { typing, marks } from '../docs/js/ui.js';
+import { typing, marks, slug } from '../docs/js/ui.js';
 import { traceScore, writingPlan } from '../docs/js/activities.js';
 
 test('30 complete lessons that cover the whole alphabet', () => {
@@ -88,7 +90,7 @@ test('daily record fills gaps and keeps each day separate', () => {
   assert.deepEqual(st.merge({ v: 1 }).stats, {});
 });
 test('tutors are distinct and shape the prompt; teaching is Canadian, Arabic is Fusha or Jordanian', () => {
-  for (const k of ['id', 'name', 'pitch', 'tone', 'persona']) assert.equal(new Set(TUTORS.map(t => t[k])).size, 6, k);
+  for (const k of ['id', 'name', 'voice', 'style', 'tone', 'persona']) assert.equal(new Set(TUTORS.map(t => t[k])).size, 6, k);
   assert.equal(tutor('gone').id, 'nour');
   const s = st.fresh(); let p = tutorPrompt(s, LESSONS[0], 0); assert.match(p, /You are Nour/); assert.match(p, /Canadian spelling/); assert.match(p, /Fusha/); assert.doesNotMatch(p, /Amman/);
   s.settings.dialect = 'اللهجة الأردنية'; assert.match(tutorPrompt(s, LESSONS[0], 0), /Amman/);
@@ -100,4 +102,17 @@ test('picks a Canadian voice first, a man for Uncle Sami, and never a joke voice
   const v = (name, lang) => ({ name, lang, voiceURI: name }), list = [v('Zarvox', 'en-US'), v('Samantha', 'en-US'), v('Aaron', 'en-US'), v('Daniel', 'en-GB')];
   assert.equal(pick('en', false, list).name, 'Samantha'); assert.equal(pick('en', true, list).name, 'Aaron');
   assert.equal(pick('en', false, [...list, v('English Canada', 'en_CA')]).name, 'English Canada'); assert.equal(pick('en', false, list, 'Daniel').name, 'Daniel'); assert.equal(pick('en', false, []), undefined);
+});
+test('live call setup matches the documented protocol', () => {
+  const { setup } = setupMessage({ voice: 'Leda', system: 'hi' });
+  assert.equal(setup.model, 'models/gemini-live-1'); assert.deepEqual(setup.generationConfig.responseModalities, ['AUDIO']);
+  assert.equal(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Leda'); assert.ok(!('historyConfig' in setup));
+  assert.equal(closeKind(1007, 'API key not valid. Please pass a valid API key.'), 'key'); assert.equal(closeKind(1011, 'You exceeded your current quota'), 'quota'); assert.equal(closeKind(1006, ''), 'lost');
+  const p = tutorPrompt(st.fresh(), LESSONS[0], 0, false, true); assert.match(p, /real phone call/); assert.doesNotMatch(p, /"speech"/); assert.match(tutorPrompt(st.fresh(), LESSONS[0], 0), /"speech"/);
+});
+test('every lesson text has a natural recording', () => {
+  for (const l of LESSONS) for (const t of [...l.words, ...l.lines].map(x => x.en).concat(l.letters.map(c => /\d/.test(c) ? c : `letter ${c}`), l.lines.flatMap(x => x.en.split(' ')))) { assert.ok(CLIPS.has(slug(t)), t); assert.ok(existsSync(new URL(`../docs/clips/${slug(t)}.mp3`, import.meta.url)), t); }
+});
+test('the slow default pace is upgraded once, then her choice is kept', () => {
+  assert.equal(st.merge({ v: 1, settings: { rate: 0.8 } }).settings.rate, 1); assert.equal(st.merge({ v: 1, settings: { rate: 0.75, paced: true } }).settings.rate, 0.75);
 });

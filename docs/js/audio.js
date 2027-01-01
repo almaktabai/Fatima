@@ -1,5 +1,8 @@
 // Microphone capture (raw PCM -> WAV, works the same on iPhone and Android) and the phone's own voices.
 import { S } from './store.js';
+import { CLIPS } from './clips.js';
+import { slug } from './ui.js';
+import { cloudVoice } from './ai.js';
 
 // Decides when she has started and finished talking, adapting to background noise.
 export class Vad {
@@ -35,7 +38,7 @@ export function base64(bytes) {
   let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(s);
 }
-const session = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* Safari only */ } };
+export const session = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* Safari only */ } };
 
 // Returns { done: Promise<{audio, spoke} | null>, stop(), cancel() }
 export function record({ silenceMs = 1500, idleMs = 12000, maxMs = 45000, onLevel = () => {}, onStart = () => {} } = {}) {
@@ -97,13 +100,14 @@ export function pick(lang, male = false, list = voicesFor(lang), want = S.settin
   return list.find(v => v.voiceURI === want) || [...list].sort((a, b) => score(b) - score(a))[0];
 }
 let token = 0, keep = null;
-export function hush() { token++; synth?.cancel(); }
+let clip = null;
+export function hush() { token++; synth?.cancel(); clip?.pause(); clip = null; }
 // iPhone only lets a page speak after a tap, so call this inside the first tap.
 export function unlock() { if (!synth) return; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); }
 
-// segments: [{lang, text}]. tone: a tutor, for their pitch and pace; exercises use the plain, clear voice.
+// Backup only: the phone's built-in voice, at its natural pitch.
 // Resolves true when finished, false if interrupted.
-export async function speak(segments, { rate = S.settings.rate, tone = null, onTalk = () => {} } = {}) {
+async function phone(segments, { rate = S.settings.rate, tone = null, onTalk = () => {} } = {}) {
   hush(); const me = token;
   if (!synth) return true;
   session('playback');
@@ -115,7 +119,7 @@ export async function speak(segments, { rate = S.settings.rate, tone = null, onT
       const u = keep = new SpeechSynthesisUtterance(seg.text);
       u.lang = LOCALE[seg.lang] || seg.lang;
       const v = pick(seg.lang, tone?.male); if (v) { u.voice = v; u.lang = v.lang; }
-      u.rate = (seg.lang === 'ar' ? Math.max(0.9, rate) : rate) * (tone?.pace || 1); u.pitch = tone?.pitch || 1;
+      u.rate = (seg.lang === 'ar' ? Math.max(1, rate) : rate);
       let t = setTimeout(end, 4000); // voice never started: do not hang the lesson
       function end() { clearTimeout(t); onTalk(false); res(); }
       u.onstart = () => { clearTimeout(t); if (me === token) onTalk(true); t = setTimeout(() => { if (me === token) synth.cancel(); end(); }, 4000 + seg.text.length * 220 / u.rate); };
@@ -124,5 +128,31 @@ export async function speak(segments, { rate = S.settings.rate, tone = null, onT
     });
   }
   return me === token;
+}
+
+// Plays a sound file. Resolves true at the end, false if interrupted, null if it cannot play.
+function playUrl(url, rate, onTalk, free) {
+  const me = token, a = clip = new Audio(url); a.playbackRate = rate; a.preservesPitch = true;
+  return new Promise(res => {
+    const end = v => { onTalk(false); free?.(); res(v); };
+    a.onplaying = () => onTalk(true); a.onended = () => end(true); a.onpause = () => { if (!a.ended) end(me === token ? null : false); }; a.onerror = () => end(null);
+    a.play().catch(() => end(me === token ? null : false));
+  });
+}
+// Speaks with the best voice available: recorded clip, then Google's natural voice, then the phone.
+export async function speak(segments, { rate = S.settings.rate, tone = null, onTalk = () => {} } = {}) {
+  hush(); session('playback'); const me = token;
+  const name = s => slug(s.text).replace(/^letter-zed/, 'letter-z');
+  if (!tone && segments.every(s => s.lang === 'en' && CLIPS.has(name(s)))) {
+    let r = true;
+    for (const s of segments) { r = await playUrl(`clips/${name(s)}.mp3`, rate, onTalk); if (r !== true) break; }
+    if (r !== null) return r;
+  } else {
+    const blob = await cloudVoice(segments.map(s => s.text).join(' '), tone);
+    if (me !== token) return false;
+    if (blob) { const u = URL.createObjectURL(blob), r = await playUrl(u, 1, onTalk, () => URL.revokeObjectURL(u)); if (r !== null) return r; }
+  }
+  if (me !== token) return false;
+  return phone(segments, { rate, tone, onTalk });
 }
 export const say = (text, lang = 'en', rate) => speak([{ lang, text }], rate ? { rate } : {});

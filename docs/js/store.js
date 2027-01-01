@@ -8,7 +8,7 @@ const INTERVALS = [0, 1, 2, 4, 8, 16]; // days until a word comes back, by box
 export const fresh = () => ({
   v: 1, apiKey: '', level: 0, lesson: 1, done: {}, completedOn: null, talkSec: 0,
   history: [], noted: 0, memory: '', words: {}, log: {}, stats: {}, custom: {},
-  settings: { dialect: 'العربية الفصحى المبسطة', rate: 0.8, handsfree: true, voices: {}, reminder: 19, tutor: '' },
+  settings: { dialect: 'العربية الفصحى المبسطة', rate: 1, paced: true, handsfree: true, voices: {}, reminder: 19, tutor: '' },
 });
 
 export function dayKey(d = new Date()) {
@@ -79,6 +79,7 @@ export function merge(saved) {
   const b = fresh();
   if (!saved || saved.v !== 1) return b;
   const out = { ...b, ...saved, settings: { ...b.settings, ...saved.settings } };
+  if (!saved.settings?.paced) { out.settings.rate = 1; out.settings.paced = true; } // everyone moves to the faster pace once
   // Older versions offered more dialects.
   if (!DIALECTS.includes(out.settings.dialect)) out.settings.dialect = DIALECTS[/الشامية/.test(out.settings.dialect) ? 1 : 0];
   return out;

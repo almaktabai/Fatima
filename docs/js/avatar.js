@@ -63,6 +63,7 @@ export function avatar(id = tutor().id) {
       clearInterval(timer); el.classList.toggle('talking', on);
       if (on) timer = setInterval(() => { const [x, y] = shapes[Math.floor(Math.random() * shapes.length)]; lips.setAttribute('rx', x); lips.setAttribute('ry', y); }, 110);
     },
+    mouth(v) { const on = v > 0.06; if (on !== el.classList.contains('talking')) el.classList.toggle('talking', on); if (on) { lips.setAttribute('ry', 2 + v * 9); lips.setAttribute('rx', 14 - v * 4); } },
     stop() { clearInterval(timer); },
   };
 }

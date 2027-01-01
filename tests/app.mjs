@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = new URL('../docs', import.meta.url).pathname, shots = process.env.SHOTS;
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json', ics: 'text/calendar' };
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', mp3: 'audio/mpeg', webmanifest: 'application/manifest+json', ics: 'text/calendar' };
 const srv = createServer(async (q, r) => { let p = new URL(q.url, 'http://x').pathname; if (p === '/') p = '/index.html'; try { const b = await readFile(root + p); r.writeHead(200, { 'content-type': types[p.split('.').pop()] }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(0);
 await new Promise(r => srv.once('listening', r));
 const url = `http://localhost:${srv.address().port}/`;
@@ -18,14 +18,29 @@ await page.addInitScript(() => {
   const s = { getVoices: () => [], cancel() {}, speak(u) { if (u.text.trim()) window.spoken.push([u.lang, u.text, u.pitch]); setTimeout(() => u.onstart?.(), 5); setTimeout(() => u.onend?.(), 120); } };
   Object.defineProperty(window, 'speechSynthesis', { value: s });
 });
-let quota = false;
+// A stand-in for Google's live voice service, following its documented messages
+const live = { sockets: 0, setup: null, audio: 0, texts: [], refuse: false, dropNext: false };
+const tone = (() => { const b = Buffer.alloc(24000 * 2 * 0.5); for (let i = 0; i < b.length / 2; i++) b.writeInt16LE(Math.sin(i / 9) * 9000, i * 2); return b.toString('base64'); })();
+await ctx.routeWebSocket(/BidiGenerateContent/, ws => {
+  live.sockets++; const send = o => ws.send(Buffer.from(JSON.stringify(o))); let loud = 0, turns = 0;
+  if (live.refuse) return ws.close({ code: 1011, reason: 'You exceeded your current quota' });
+  const reply = (ar, heard) => { if (heard) send({ serverContent: { inputTranscription: { text: heard } } }); send({ serverContent: { outputTranscription: { text: ar } } }); for (let i = 0; i < 2; i++) send({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: tone } }] } } }); send({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } }); turns++; };
+  ws.onMessage(raw => { const m = JSON.parse(raw);
+    if (m.setup) { live.setup = m.setup; return send({ setupComplete: {} }); }
+    if (m.clientContent) { const t = m.clientContent.turns[0].parts[0].text; live.texts.push(t); return reply(t.startsWith('[') ? 'أهلاً فاطمة! قولي: Hello!' : 'طبعاً، أشرح لك: hello يعني مرحباً.'); }
+    if (m.realtimeInput?.audio) { live.audio++; if (/[^A]{20}/.test(m.realtimeInput.audio.data) && ++loud === 12) { loud = -1e9; if (live.dropNext) { live.dropNext = false; return ws.close({ code: 1011, reason: 'Internal error' }); } reply('ممتاز! Now say: My name is Fatima.', 'hello مرحبا'); } } });
+});
+const wav = (() => { const pcm = Buffer.from(tone, 'base64').subarray(0, 9600), h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(24000, 24); h.writeUInt32LE(48000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40); return Buffer.concat([h, pcm]).toString('base64'); })();
+let quota = false, ttsFail = false;
 await ctx.route('https://generativelanguage.googleapis.com/**', async route => {
   const q = route.request(), json = (o, status = 200) => route.fulfill({ status, json: o, headers: { 'access-control-allow-origin': '*' } });
   if (q.url().includes('models?')) return json({ models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) });
+  if (q.url().endsWith('/interactions')) { calls.push({ url: q.url(), b: q.postDataJSON() }); return ttsFail ? json({ error: { message: 'quota' } }, 429) : json({ steps: [{ type: 'model_output', content: [{ type: 'audio', data: wav }] }] }); }
   const b = q.postDataJSON(), sys = b.systemInstruction.parts[0].text; calls.push({ url: q.url(), b });
   if (quota && q.url().includes('3.5')) return json({ error: { message: 'quota' } }, 429);
   const out = o => json({ candidates: [{ content: { parts: [{ text: 'hidden', thought: true }, { text: JSON.stringify(o) }] } }] });
   if (sys.startsWith('You are Layla')) return out({ heard: 'هِلو hello', confused: false, result: 'good', speech: [{ lang: 'ar', text: 'أحسنتِ يا فاطمة! الآن قولي:' }, { lang: 'en', text: 'My name is Fatima.' }], target: { en: 'My name is Fatima.', ar: 'اسمي فاطمة.', say: 'ماي نيم إز فاطمة' }, hints: [{ en: 'Hello!', ar: 'مرحباً!', say: 'هِلو' }, { en: 'My name is Fatima.', ar: 'اسمي فاطمة.', say: '' }], new_words: [{ en: 'friend', ar: 'صديقة', say: 'فريند' }] });
+  if (sys.startsWith('You watch a spoken lesson')) return out({ result: 'good', target: { en: 'My name is Fatima.', ar: 'اسمي فاطمة.', say: 'ماي نيم إز فاطمة' }, hints: [{ en: 'Hello!', ar: 'مرحباً!', say: 'هِلو' }], new_words: [{ en: 'friend', ar: 'صديقة', say: 'فريند' }] });
   if (sys.includes('Detect the language')) return out({ lang: 'fr', original: "Bonjour madame, ça fait douze dollars. Voulez-vous un sac ?", arabic: 'مرحباً سيدتي، المجموع اثنا عشر دولاراً. هل تريدين كيساً؟', replies: [{ ar: 'نعم من فضلك', text: "Oui, s'il vous plaît" }, { ar: 'لا، شكراً', text: 'Non, merci' }] });
   if (sys.startsWith('You are an interpreter.')) return out({ heard: 'هل يمكنني الدفع بالبطاقة؟', translation: 'Est-ce que je peux payer par carte ?' });
   return out({ ok: true, notes: 'Can say hello.' });
@@ -40,7 +55,7 @@ await page.goto(url); await page.getByText('إضافة إلى الشاشة ال�
 // Meets the tutors first; each one looks and sounds different
 assert.equal(await page.locator('.face').count(), 6);
 for (const id of ['nour', 'layla', 'salma', 'sami', 'emily', 'mishmish']) { await page.locator(`.face[data-id=${id}]`).click(); await page.waitForTimeout(450); if (shots) await page.locator('.stage .avatar').screenshot({ path: `${shots}/tutor-${id}.png` }); }
-assert.equal(new Set((await page.evaluate(() => spoken)).filter(x => x[0].startsWith('ar')).map(x => x[2])).size, 6); await shot('picker'); await fits('picker');
+assert.ok((await page.evaluate(() => spoken)).every(x => x[2] === 1), 'no artificial pitch'); await shot('picker'); await fits('picker');
 await page.locator('.face[data-id=layla]').click(); await click('أريد ليلى'); await page.waitForSelector('.task'); await shot('home'); await fits('home');
 
 // Setup
@@ -54,20 +69,31 @@ for (let i = 0; i < 40 && await page.locator('.task').count() === 0; i++) {
 }
 assert.ok((await store()).done.words);
 
-// Conversation: tap, listen through the microphone, reply, hands-free listening
+// Picking a tutor again, now with the key: the real voice is fetched once and kept
+await page.locator('.mine').click(); await page.locator('.face[data-id=sami]').click(); await page.waitForTimeout(700); await page.locator('.face[data-id=layla]').click(); await page.waitForTimeout(700); await page.locator('.face[data-id=sami]').click(); await page.waitForTimeout(500);
+const voiced = calls.filter(c => c.url.endsWith('/interactions')); assert.equal(voiced.length, 2); assert.equal(voiced[0].b.generation_config.speech_config[0].voice, 'Algieba'); assert.equal(voiced[1].b.generation_config.speech_config[0].voice, 'Leda');
+await page.locator('.face[data-id=layla]').click(); await click('أريد ليلى');
+
+// Live conversation: one tap, the tutor speaks first, then hears her and answers by itself
 await page.locator('.task').nth(1).click(); await click('ابدئي');
-await page.locator('.mic.listening').waitFor(); await page.waitForTimeout(1500); await shot('talk'); { const m = await page.locator('.mic').boundingBox(), n = await page.locator('nav').boundingBox(); assert.ok(m.y + m.height <= n.y, 'talk button is hidden'); } await fits('talk');
-if (await page.locator('.mic.listening').count()) await page.locator('.mic').click();
-await page.getByText('سمعتُ: هِلو hello').waitFor();
-const heard = calls.find(c => c.b.contents.at(-1).parts[0].inlineData);
-assert.equal(heard.b.contents.at(-1).parts[0].inlineData.mimeType, 'audio/wav');
-assert.ok(Buffer.from(heard.b.contents.at(-1).parts[0].inlineData.data, 'base64').length > 8000, 'real audio was recorded');
-assert.ok((await page.evaluate(() => spoken)).some(([l, t]) => l === 'ar-SA' && t.includes('فاطمة')));
-await page.waitForFunction(() => !document.querySelector('.chip.strong').closest('[hidden]') && !document.querySelector('.mic').disabled);
-await page.waitForTimeout(600); quota = true; await click('ما فهمت'); await page.waitForTimeout(900); quota = false;
-assert.ok(calls.at(-1).url.includes('3.1-flash-lite'), 'falls back to the second model when the first is used up');
-assert.match(JSON.stringify(calls.at(-1).b.contents.at(-1)), /ما فهمت/);
-await page.evaluate(() => 0); const before = (await store()); assert.ok(before.words.friend); assert.ok(before.level > 0);
+await page.getByText('أهلاً فاطمة! قولي').waitFor(); assert.equal(live.setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Leda'); assert.match(live.setup.systemInstruction.parts[0].text, /You are Layla/);
+await page.locator('.avatar.talking').waitFor(); await page.locator('.mic.speaking').waitFor();
+await page.getByText('سمعتُ: hello مرحبا').waitFor(); await page.locator('.target:not([hidden])').waitFor(); await shot('talk'); await fits('talk');
+{ const m = await page.locator('.mic').boundingBox(), n = await page.locator('nav').boundingBox(); assert.ok(m.y + m.height <= n.y, 'talk button is hidden'); }
+assert.equal(live.sockets, 1); assert.ok(live.audio > 20);
+await click('ما فهمت'); await page.getByText('أشرح لك').waitFor(); assert.match(live.texts.at(-1), /ما فهمت/);
+const before = await store(); assert.ok(before.words.friend); assert.ok(before.level > 0); assert.ok(before.history.some(t => t.role === 'user'));
+await click('إنهاء'); await page.getByRole('button', { name: 'تابعي', exact: true }).waitFor();
+// A dropped line reconnects by itself and remembers what was said
+live.dropNext = true; await click('تابعي'); await page.waitForFunction(() => document.querySelector('.mic.listening')); for (let i = 0; i < 60 && live.sockets < 3; i++) await page.waitForTimeout(100);
+assert.equal(live.sockets, 3); assert.match(live.setup.systemInstruction.parts[0].text, /EARLIER IN THIS LESSON:[\s\S]*hello مرحبا/); await page.waitForTimeout(600); await click('إنهاء');
+// Free live calls used up: same lesson continues turn by turn, and the phone voice takes over if all else is refused
+live.refuse = ttsFail = true; quota = true; await click('تابعي'); await page.getByText('سنكمل بالطريقة العادية').waitFor(); await page.locator('.mic.listening').waitFor(); quota = false;
+assert.ok(calls.some(c => c.url.includes('3.1-flash-lite')), 'falls back to the second model'); assert.ok((await page.evaluate(() => spoken)).some(([l, t]) => l.startsWith('ar') && t.includes('فاطمة')));
+await page.waitForTimeout(900); if (await page.locator('.mic.listening').count()) await page.locator('.mic').click(); await page.getByText('سمعتُ: هِلو hello').waitFor();
+const heard = calls.find(c => c.b.contents?.at(-1).parts[0].inlineData);
+assert.equal(heard.b.contents.at(-1).parts[0].inlineData.mimeType, 'audio/wav'); assert.ok(Buffer.from(heard.b.contents.at(-1).parts[0].inlineData.data, 'base64').length > 8000, 'real audio was recorded');
+live.refuse = ttsFail = false;
 
 // Translator: French in, Arabic out, Arabic reply back in French
 await tab('translate'); assert.equal(await page.locator('.convo .hint').count(), 6); assert.ok(!(await page.locator('main').innerText()).includes('[object')); await shot('translate-empty'); await fits('translate');
@@ -75,7 +101,7 @@ await page.locator('.them').click(); await page.locator('.them.on').waitFor(); a
 await page.getByText('المجموع اثنا عشر دولاراً').waitFor();
 await page.locator('.her:not([disabled])').click(); await page.locator('.her.on').waitFor(); await page.waitForTimeout(1200); if (await page.locator('.her.on').count()) await page.locator('.her').click();
 await page.getByText('Est-ce que je peux payer par carte ?').waitFor(); await page.waitForTimeout(300); await shot('translate'); await fits('translate');
-assert.match(calls.at(-1).b.systemInstruction.parts[0].text, /natural Canadian French/);
+assert.match(calls.filter(c => c.b.systemInstruction).at(-1).b.systemInstruction.parts[0].text, /natural Canadian French/);
 assert.ok((await page.evaluate(() => spoken)).some(([l]) => l === 'fr-CA'));
 
 // Reading: keep trying answers until each question is right
@@ -110,7 +136,7 @@ assert.ok((await store()).done.write);
 // 15 minutes reached -> lesson complete -> next day opens lesson 2
 await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => { const k = 'fatima-app-v1', s = JSON.parse(localStorage[k]); s.talkSec = 898; localStorage[k] = JSON.stringify(s); });
 await page.goto(url); await page.evaluate(() => navigator.serviceWorker.ready);
-await page.locator('.task').nth(1).click(); await click('ابدئي'); await page.getByText('أكملتِ كل مهام اليوم').waitFor({ timeout: 8000 });
+await page.locator('.task').nth(1).click(); await click('تابعي'); await page.getByText('أكملتِ كل مهام اليوم').waitFor({ timeout: 8000 });
 assert.ok((await store()).completedOn); await tab('home'); await shot('home-done');
 await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => { const k = 'fatima-app-v1', s = JSON.parse(localStorage[k]); s.completedOn = '2020-01-01'; localStorage[k] = JSON.stringify(s); });
 await page.goto(url); await page.getByText('الدرس 2').waitFor();
@@ -133,7 +159,8 @@ await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => { const
 // No internet: lessons still open, conversation explains itself
 await ctx.unroute('https://generativelanguage.googleapis.com/**'); await ctx.setOffline(true); await page.goto(url); await page.getByText('الدرس 2').waitFor();
 await page.locator('.task').nth(1).click(); await click('ابدئي'); await page.getByText('لا يوجد اتصال بالإنترنت').waitFor();
-const real = errors.filter(e => !/429|ERR_INTERNET|Failed to load resource/.test(e));
+const real = errors.filter(e => !/429|ERR_INTERNET|Failed to load resource|WebSocket connection/.test(e));
 assert.deepEqual(real, []);
+const phoneWords = (await page.evaluate(() => spoken)).filter(([l]) => l.startsWith('en')); assert.deepEqual(phoneWords, [], 'lesson English uses recordings');
 console.log(`App walk-through passed (${calls.length} AI calls).`);
 await browser.close(); srv.close();
