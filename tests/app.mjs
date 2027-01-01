@@ -1,0 +1,111 @@
+// Full walk through the app in a phone-sized browser. Gemini is faked; the microphone is Chromium's test tone.
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = new URL('../docs', import.meta.url).pathname, shots = process.env.SHOTS;
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json', ics: 'text/calendar' };
+const srv = createServer(async (q, r) => { let p = new URL(q.url, 'http://x').pathname; if (p === '/') p = '/index.html'; try { const b = await readFile(root + p); r.writeHead(200, { 'content-type': types[p.split('.').pop()] }); r.end(b); } catch { r.writeHead(404); r.end(); } }).listen(0);
+await new Promise(r => srv.once('listening', r));
+const url = `http://localhost:${srv.address().port}/`;
+const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, permissions: ['microphone'], hasTouch: true, serviceWorkers: 'allow' });
+const page = await ctx.newPage(), errors = [], calls = [];
+page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+await page.addInitScript(() => {
+  window.spoken = [];
+  const s = { getVoices: () => [], cancel() {}, speak(u) { if (u.text.trim()) window.spoken.push([u.lang, u.text]); setTimeout(() => u.onstart?.(), 5); setTimeout(() => u.onend?.(), 120); } };
+  Object.defineProperty(window, 'speechSynthesis', { value: s });
+});
+let quota = false;
+await ctx.route('https://generativelanguage.googleapis.com/**', async route => {
+  const q = route.request(), json = (o, status = 200) => route.fulfill({ status, json: o, headers: { 'access-control-allow-origin': '*' } });
+  if (q.url().includes('models?')) return json({ models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) });
+  const b = q.postDataJSON(), sys = b.systemInstruction.parts[0].text; calls.push({ url: q.url(), b });
+  if (quota && q.url().includes('3.5')) return json({ error: { message: 'quota' } }, 429);
+  const out = o => json({ candidates: [{ content: { parts: [{ text: 'hidden', thought: true }, { text: JSON.stringify(o) }] } }] });
+  if (sys.startsWith('You are Nour')) return out({ heard: 'هِلو hello', confused: false, result: 'good', speech: [{ lang: 'ar', text: 'أحسنتِ يا فاطمة! الآن قولي:' }, { lang: 'en', text: 'My name is Fatima.' }], target: { en: 'My name is Fatima.', ar: 'اسمي فاطمة.', say: 'ماي نيم إز فاطمة' }, hints: [{ en: 'Hello!', ar: 'مرحباً!', say: 'هِلو' }, { en: 'My name is Fatima.', ar: 'اسمي فاطمة.', say: '' }], new_words: [{ en: 'friend', ar: 'صديقة', say: 'فريند' }] });
+  if (sys.includes('Detect the language')) return out({ lang: 'fr', original: "Bonjour madame, ça fait douze dollars. Voulez-vous un sac ?", arabic: 'مرحباً سيدتي، المجموع اثنا عشر دولاراً. هل تريدين كيساً؟', replies: [{ ar: 'نعم من فضلك', text: "Oui, s'il vous plaît" }, { ar: 'لا، شكراً', text: 'Non, merci' }] });
+  if (sys.startsWith('You are an interpreter.')) return out({ heard: 'هل يمكنني الدفع بالبطاقة؟', translation: 'Est-ce que je peux payer par carte ?' });
+  return out({ ok: true, notes: 'Can say hello.' });
+});
+const shot = n => shots && page.screenshot({ path: `${shots}/${n}.png` });
+const click = (t, o = {}) => page.locator('main').getByRole('button', { name: t, exact: true, ...o }).first().click();
+const tab = n => page.locator(`nav [data-go=${n}]`).click();
+const fits = async n => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} scrolls sideways`);
+const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('fatima-app-v1')));
+
+await page.goto(url); await page.waitForSelector('.task'); await shot('home'); await fits('home');
+
+// Setup
+await tab('more'); await shot('more'); await fits('more'); await click('المفتاح المجاني');
+await page.fill('input', 'test-key'); await click('Save and test'); await page.getByText('It works').waitFor(); await shot('setup'); await fits('setup');
+
+// Words
+await tab('home'); await page.locator('.task').nth(0).click(); await shot('words');
+for (let i = 0; i < 40 && await page.locator('.task').count() === 0; i++) {
+  const b = page.locator('main button', { hasText: /قلتُها|أظهري المعنى|عرفتُها/ }).first(); await b.click();
+}
+assert.ok((await store()).done.words);
+
+// Conversation: tap, listen through the microphone, reply, hands-free listening
+await page.locator('.task').nth(1).click(); await click('ابدئي');
+await page.locator('.mic.listening').waitFor(); await page.waitForTimeout(1500); await shot('talk'); { const m = await page.locator('.mic').boundingBox(), n = await page.locator('nav').boundingBox(); assert.ok(m.y + m.height <= n.y, 'talk button is hidden'); } await fits('talk');
+if (await page.locator('.mic.listening').count()) await page.locator('.mic').click();
+await page.getByText('سمعتُ: هِلو hello').waitFor();
+const heard = calls.find(c => c.b.contents.at(-1).parts[0].inlineData);
+assert.equal(heard.b.contents.at(-1).parts[0].inlineData.mimeType, 'audio/wav');
+assert.ok(Buffer.from(heard.b.contents.at(-1).parts[0].inlineData.data, 'base64').length > 8000, 'real audio was recorded');
+assert.ok((await page.evaluate(() => spoken)).some(([l, t]) => l === 'ar-SA' && t.includes('فاطمة')));
+await page.waitForFunction(() => !document.querySelector('.chip.strong').closest('[hidden]') && !document.querySelector('.mic').disabled);
+await page.waitForTimeout(600); quota = true; await click('ما فهمت'); await page.waitForTimeout(900); quota = false;
+assert.ok(calls.at(-1).url.includes('3.1-flash-lite'), 'falls back to the second model when the first is used up');
+assert.match(JSON.stringify(calls.at(-1).b.contents.at(-1)), /ما فهمت/);
+await page.evaluate(() => 0); const before = (await store()); assert.ok(before.words.friend); assert.ok(before.level > 0);
+
+// Translator: French in, Arabic out, Arabic reply back in French
+await tab('translate'); assert.equal(await page.locator('.convo .hint').count(), 6); assert.ok(!(await page.locator('main').innerText()).includes('[object')); await shot('translate-empty'); await fits('translate');
+await page.locator('.them').click(); await page.locator('.them.on').waitFor(); await page.waitForTimeout(1200); if (await page.locator('.them.on').count()) await page.locator('.them').click();
+await page.getByText('المجموع اثنا عشر دولاراً').waitFor();
+await page.locator('.her:not([disabled])').click(); await page.locator('.her.on').waitFor(); await page.waitForTimeout(1200); if (await page.locator('.her.on').count()) await page.locator('.her').click();
+await page.getByText('Est-ce que je peux payer par carte ?').waitFor(); await page.waitForTimeout(300); await shot('translate'); await fits('translate');
+assert.match(calls.at(-1).b.systemInstruction.parts[0].text, /natural French/);
+assert.ok((await page.evaluate(() => spoken)).some(([l]) => l === 'fr-FR'));
+
+// Reading: keep trying answers until each question is right
+await tab('home'); await page.locator('.task').nth(2).click(); await shot('read');
+for (let i = 0; i < 90 && await page.locator('.task').count() === 0; i++) {
+  const c = page.locator('.choice:not([disabled])');
+  if (await c.count()) { await c.first().click(); await page.waitForTimeout(100); if (await page.locator('.choice.ok').count()) await page.waitForTimeout(950); } else if (await page.locator('.choice').count()) await page.waitForTimeout(200);
+  else await click('التالي');
+}
+assert.ok((await store()).done.read);
+
+// Writing: an empty pad is refused, a traced letter passes, the rest is skipped or typed
+await page.locator('.task').nth(3).click(); await click('تحقّقي'); await page.getByText('غطّي الحرف كله').waitFor();
+const box = await page.locator('canvas').boundingBox(), at = (x, y) => [box.x + x * box.width / 300, box.y + y * box.height / 300];
+for (const stroke of [[[78, 222], [150, 75], [222, 222]], [[100, 180], [200, 180]]]) { await page.mouse.move(...at(...stroke[0])); await page.mouse.down(); for (const p of stroke.slice(1)) await page.mouse.move(...at(...p), { steps: 12 }); await page.mouse.up(); }
+await shot('write'); await click('تحقّقي'); await page.getByText('جميل جداً!').waitFor(); await page.waitForTimeout(1000);
+for (let i = 0; i < 40 && await page.locator('.task').count() === 0; i++) {
+  if (await page.locator('form.card').count()) { await page.fill('form.card input', (await page.locator('form.card .big').innerText()).toLowerCase()); await click('تحقّقي'); await page.waitForTimeout(1400); continue; }
+  if (await page.locator('.tile').count() && !page.tiled) { page.tiled = true; await shot('tiles'); }
+  if (await page.locator('main button', { hasText: 'تخطّي' }).count()) await click('تخطّي'); else await click('تحقّقي');
+}
+assert.ok((await store()).done.write);
+
+// 15 minutes reached -> lesson complete -> next day opens lesson 2
+await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => { const k = 'fatima-app-v1', s = JSON.parse(localStorage[k]); s.talkSec = 898; localStorage[k] = JSON.stringify(s); });
+await page.goto(url); await page.evaluate(() => navigator.serviceWorker.ready);
+await page.locator('.task').nth(1).click(); await click('ابدئي'); await page.getByText('أكملتِ كل مهام اليوم').waitFor({ timeout: 8000 });
+assert.ok((await store()).completedOn); await tab('home'); await shot('home-done');
+await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => { const k = 'fatima-app-v1', s = JSON.parse(localStorage[k]); s.completedOn = '2020-01-01'; localStorage[k] = JSON.stringify(s); });
+await page.goto(url); await page.getByText('الدرس 2').waitFor();
+
+// No internet: lessons still open, conversation explains itself
+await ctx.unroute('https://generativelanguage.googleapis.com/**'); await ctx.setOffline(true); await page.goto(url); await page.getByText('الدرس 2').waitFor();
+await page.locator('.task').nth(1).click(); await click('ابدئي'); await page.getByText('لا يوجد اتصال بالإنترنت').waitFor();
+const real = errors.filter(e => !/429|ERR_INTERNET|Failed to load resource/.test(e));
+assert.deepEqual(real, []);
+console.log(`App walk-through passed (${calls.length} AI calls).`);
+await browser.close(); srv.close();

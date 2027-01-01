@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync } from 'node:fs';
+import * as st from '../docs/js/store.js';
+import { LESSONS, LETTERS } from '../docs/js/lessons.js';
+import { Vad, toWav } from '../docs/js/audio.js';
+import { rankModels, validLesson, tutorPrompt } from '../docs/js/ai.js';
+import { traceScore } from '../docs/js/activities.js';
+
+test('30 complete lessons that cover the whole alphabet', () => {
+  assert.equal(LESSONS.length, 30);
+  for (const l of LESSONS) {
+    assert.ok(validLesson(l), l.title); assert.equal(l.words.length, 6); assert.equal(l.lines.length, 4);
+    for (const x of [...l.words, ...l.lines]) { assert.match(x.ar, /[\u0600-\u06ff]/, x.en); assert.match(x.say, /[\u0600-\u06ff]/, x.en); assert.doesNotMatch(x.en, /[\u0600-\u06ff]/); }
+    for (const c of l.letters) assert.ok(LETTERS[c], c);
+  }
+  assert.equal(new Set(LESSONS.slice(0, 9).flatMap(l => l.letters)).size, 26);
+});
+test('a lesson waits until finished, then the next opens the following day', () => {
+  const s = st.fresh();
+  st.finishPart(s, 'words', '2027-01-01'); st.rollover(s, '2027-01-03');
+  assert.equal(s.lesson, 1); assert.ok(s.done.words);
+  for (const p of ['talk', 'read']) assert.equal(st.finishPart(s, p, '2027-01-03'), false);
+  assert.equal(st.finishPart(s, 'write', '2027-01-03'), true);
+  st.rollover(s, '2027-01-03'); assert.equal(s.lesson, 1);
+  st.rollover(s, '2027-01-04'); assert.equal(s.lesson, 2); assert.deepEqual(s.done, {});
+});
+test('streak survives until the end of today', () => {
+  const s = st.fresh(); s.log = { '2026-12-30': true, '2026-12-31': true };
+  assert.equal(st.streak(s, '2027-01-01'), 2); assert.equal(st.streak(s, '2027-01-02'), 0);
+});
+test('level adapts both ways and stays in range', () => {
+  assert.ok(st.adjustLevel(1, 'easy') > 1); assert.ok(st.adjustLevel(1, 'hard') < 1);
+  assert.equal(st.adjustLevel(0, 'hard'), 0); assert.equal(st.adjustLevel(5, 'easy'), 5); assert.equal(st.adjustLevel(1, 'junk'), 1);
+});
+test('words return later when known, immediately when not', () => {
+  const s = st.fresh(); st.addWord(s, { en: 'Milk', ar: 'حليب' }, '2027-01-01'); st.addWord(s, { en: 'constructor', ar: 'x' }, '2027-01-01');
+  assert.ok(Object.hasOwn(s.words, 'constructor'));
+  st.gradeWord(s, 'milk', true, '2027-01-01'); assert.ok(!st.dueWords(s, '2027-01-01').includes('milk')); assert.ok(st.dueWords(s, '2027-01-02').includes('milk'));
+  st.gradeWord(s, 'milk', false, '2027-01-02'); assert.equal(s.words.milk.box, 0);
+});
+test('backup never contains the key', () => { const s = st.fresh(); s.apiKey = 'SECRET'; assert.doesNotMatch(st.exportData(s), /SECRET/); });
+test('voice detection: waits, hears, ends; ignores a steady noisy street', () => {
+  const v = new Vad({ silenceMs: 1000, idleMs: 5000 }); const run = (rms, n) => { let r; for (let i = 0; i < n; i++) r = v.push(rms, 50); return r; };
+  assert.equal(run(0.002, 20), 'wait'); assert.equal(run(0.1, 20), 'speech'); assert.equal(run(0.002, 10), 'speech'); assert.equal(run(0.002, 10), 'end');
+  const n = new Vad({ silenceMs: 1000, idleMs: 5000 }); let r; for (let i = 0; i < 40; i++) r = n.push(0.03, 50); assert.equal(r, 'wait');
+  for (let i = 0; i < 10; i++) r = n.push(0.2, 50); assert.equal(r, 'speech');
+  for (let i = 0; i < 20; i++) r = n.push(0.03, 50); assert.equal(r, 'end');
+});
+test('WAV is 16 kHz mono with the right length', () => {
+  const w = toWav([new Float32Array(48000).fill(0.5)], 48000), d = new DataView(w.buffer);
+  assert.equal(d.getUint32(24, true), 16000); assert.equal(w.length, 44 + 32000); assert.equal(d.getInt16(44, true), 16383);
+});
+test('prefers the newest free Flash-Lite model', () => {
+  const m = n => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] });
+  assert.deepEqual(rankModels(['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite-tts', 'gemini-3.1-pro'].map(m)), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash']);
+});
+test('tracing needs coverage and neatness', () => {
+  const g = [1, 1, 0, 0]; assert.deepEqual(traceScore(g, [1, 1, 0, 0], g), { cover: 1, tidy: 1 }); assert.equal(traceScore(g, [1, 1, 1, 1], g).tidy, 0.5); assert.equal(traceScore(g, [0, 0, 0, 0], g).cover, 0);
+});
+test('tutor prompt follows her level', () => {
+  const s = st.fresh(); assert.match(tutorPrompt(s, LESSONS[0], 0), /almost entirely in Arabic/); s.level = 4.2; assert.doesNotMatch(tutorPrompt(s, LESSONS[0], 0), /almost entirely in Arabic/);
+});
+test('offline list matches the real files', async () => {
+  const { readFileSync } = await import('node:fs'); const sw = readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8');
+  for (const f of readdirSync(new URL('../docs/js/', import.meta.url))) assert.ok(sw.includes(`'${f.replace('.js', '')}'`), f);
+  for (let h = 8; h <= 22; h++) assert.ok(existsSync(new URL(`../docs/reminders/daily-${String(h).padStart(2, '0')}.ics`, import.meta.url)));
+});

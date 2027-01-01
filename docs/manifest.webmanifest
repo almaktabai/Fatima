@@ -1,0 +1,13 @@
+{
+  "name": "إنجليزي فاطمة", "short_name": "إنجليزي فاطمة", "lang": "ar", "dir": "rtl", "id": "./", "start_url": "./", "scope": "./",
+  "display": "standalone", "orientation": "portrait", "background_color": "#EAF1EE", "theme_color": "#0F6B5C",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "استمعي وترجمي", "url": "./?go=translate", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "تحدثي مع نور", "url": "./?go=talk", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
