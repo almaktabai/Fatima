@@ -8,6 +8,6 @@
   ],
   "shortcuts": [
     { "name": "استمعي وترجمي", "url": "./?go=translate", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "تحدثي مع نور", "url": "./?go=talk", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "المحادثة", "url": "./?go=talk", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

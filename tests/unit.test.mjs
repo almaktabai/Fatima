@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import * as st from '../docs/js/store.js';
 import { LESSONS, LETTERS } from '../docs/js/lessons.js';
-import { Vad, toWav } from '../docs/js/audio.js';
+import { TUTORS, tutor } from '../docs/js/tutors.js';
+import { Vad, toWav, pick } from '../docs/js/audio.js';
 import { rankModels, validLesson, tutorPrompt } from '../docs/js/ai.js';
 import { typing, marks } from '../docs/js/ui.js';
 import { traceScore, writingPlan } from '../docs/js/activities.js';
@@ -76,4 +77,27 @@ test('typing ignores capitals and punctuation but catches real mistakes', () => 
   assert.ok(typing('milk', 'mo').wrong); assert.ok(typing('milk', 'milkk').wrong); assert.ok(typing('milk', 'ميلك').arabic);
   for (const l of LESSONS) for (const x of [...l.words, ...l.lines]) assert.ok(typing(x.en, x.en).done, x.en);
   assert.deepEqual(marks('ab', 1).map(m => m[1]), ['hit', 'now']);
+});
+test('daily record fills gaps and keeps each day separate', () => {
+  const s = st.fresh(); assert.deepEqual(st.series(s, '2027-01-04'), []);
+  st.addWord(s, { en: 'milk', ar: 'حليب' }, '2027-01-01'); st.gradeWord(s, 'milk', true, '2027-01-01'); st.snapshot(s, '2027-01-01'); st.stat(s, '2027-01-01').sec = 600;
+  s.level = 0.5; st.snapshot(s, '2027-01-03');
+  const d = st.series(s, '2027-01-04'); assert.equal(d.length, 4);
+  assert.deepEqual(d.map(x => x.sec), [600, 0, 0, 0]); assert.deepEqual(d.map(x => x.level), [0, 0, 0.5, 0.5]); assert.equal(d[3].known, 1);
+  st.gradeWord(s, 'milk', false, '2027-01-04'); assert.equal(st.known(s), 0);
+  assert.deepEqual(st.merge({ v: 1 }).stats, {});
+});
+test('tutors are distinct and shape the prompt; teaching is Canadian, Arabic is Fusha or Jordanian', () => {
+  for (const k of ['id', 'name', 'pitch', 'tone', 'persona']) assert.equal(new Set(TUTORS.map(t => t[k])).size, 6, k);
+  assert.equal(tutor('gone').id, 'nour');
+  const s = st.fresh(); let p = tutorPrompt(s, LESSONS[0], 0); assert.match(p, /You are Nour/); assert.match(p, /Canadian spelling/); assert.match(p, /Fusha/); assert.doesNotMatch(p, /Amman/);
+  s.settings.dialect = 'اللهجة الأردنية'; assert.match(tutorPrompt(s, LESSONS[0], 0), /Amman/);
+  assert.equal(st.merge({ v: 1, settings: { dialect: 'اللهجة المصرية' } }).settings.dialect, 'العربية الفصحى المبسطة');
+  assert.equal(st.merge({ v: 1, settings: { dialect: 'اللهجة اللبنانية والشامية' } }).settings.dialect, 'اللهجة الأردنية');
+  assert.doesNotMatch(JSON.stringify(LESSONS), /neighbor\b|\bcolor\b|bathroom/);
+});
+test('picks a Canadian voice first, a man for Uncle Sami, and never a joke voice', () => {
+  const v = (name, lang) => ({ name, lang, voiceURI: name }), list = [v('Zarvox', 'en-US'), v('Samantha', 'en-US'), v('Aaron', 'en-US'), v('Daniel', 'en-GB')];
+  assert.equal(pick('en', false, list).name, 'Samantha'); assert.equal(pick('en', true, list).name, 'Aaron');
+  assert.equal(pick('en', false, [...list, v('English Canada', 'en_CA')]).name, 'English Canada'); assert.equal(pick('en', false, list, 'Daniel').name, 'Daniel'); assert.equal(pick('en', false, []), undefined);
 });

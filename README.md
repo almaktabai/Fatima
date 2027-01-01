@@ -5,11 +5,15 @@ A private English tutor for one Arabic-speaking beginner. It is an installable w
 | Part | Minutes | What happens |
 |---|---|---|
 | Words | 5 | 6 new words, plus older words that are due for review |
-| Talk with Nour | 15 | Spoken conversation with the animated tutor, who adapts to her level and explains in Arabic |
+| Conversation | 15 | Spoken conversation with the animated tutor she picked, who adapts to her level and explains in Arabic |
 | Reading | 5 | Letters, words, sentences, short quizzes |
 | Writing | 5 | A little finger handwriting, then mostly typing: letters, words and sentences, copied and from memory |
 
 **Listen and translate:** one button for the other person (English or French is detected, then spoken in Arabic), one button for her (Arabic, then spoken in their language).
+
+**Tutors:** six characters with their own look, personality, pitch and pace (`docs/js/tutors.js`, `docs/js/avatar.js`). The underlying voices are the phone's own. English is Canadian; explanations are in Fusha or Jordanian.
+
+**Progress (تقدمي):** her level, words she knows, minutes talked, a monthly calendar and finished topics, all from a small daily record kept on the phone.
 
 There are 30 built-in lessons. After that the AI writes a new one each day. Words, reading and writing work offline; talking and translating need internet.
 

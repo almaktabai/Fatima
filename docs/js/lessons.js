@@ -107,8 +107,8 @@ here|هنا|هير|📍
 there|هناك|ذير|👉
 left|يسار|لِفت|⬅️
 right|يمين|رايت|➡️
-bathroom|حمّام|باثروم|🚻`,
-s:`Where is the bathroom?|أين الحمّام؟|وير إز ذا باثروم
+washroom|حمّام|واشروم|🚻`,
+s:`Where is the washroom?|أين الحمّام؟|وير إز ذا واشروم
 Go straight.|امشي للأمام.|غو ستريت
 Turn left.|انعطفي يساراً.|تيرن لِفت
 It is on the right.|إنه على اليمين.|إت إز أون ذا رايت`},
@@ -206,7 +206,7 @@ shoes|حذاء|شوز|👟
 shirt|قميص|شيرت|👕
 size|مقاس|سايز|📏
 coat|معطف|كوت|🧥
-color|لون|كَلَر|🎨`,
+colour|لون|كَلَر|🎨`,
 s:`I am looking for a coat.|أبحث عن معطف.|آي آم لوكينغ فور أ كوت
 Can I try it on?|هل يمكنني تجربته؟|كان آي تراي إت أون
 Do you have a bigger size?|هل لديك مقاس أكبر؟|دو يو هاف أ بيغَر سايز
@@ -246,12 +246,12 @@ Close the door, please.|أغلق الباب من فضلك.|كلوز ذا دور 
 Welcome to my house.|أهلاً بك في بيتي.|ويلكم تو ماي هاوس`},
 { t:'الجيران والأصدقاء', g:'Small talk with a neighbour: introducing herself, inviting for tea.', l:'NFT',
 w:`friend|صديقة|فريند|👭
-neighbor|جارة|نيبَر|🏘️
+neighbour|جارة|نيبَر|🏘️
 happy|سعيدة|هابي|😊
 come|تعالي|كام|🚶‍♀️
 visit|زيارة|فيزيت|🎁
 beautiful|جميل|بيوتيفُل|🌸`,
-s:`I am your neighbor.|أنا جارتك.|آي آم يور نيبَر
+s:`I am your neighbour.|أنا جارتك.|آي آم يور نيبَر
 Do you want some tea?|هل تريدين بعض الشاي؟|دو يو وانت سَم تي
 Your house is beautiful.|بيتك جميل.|يور هاوس إز بيوتيفُل
 Come and visit me.|تعالي لزيارتي.|كام آند فيزيت مي`},
@@ -366,7 +366,7 @@ V|ڤي|van|🚐
 W|دبليو|water|💧
 X|إكس|box|📦
 Y|واي|yes|✅
-Z|زِد / زي|zero|0️⃣
+Z|زِد|zero|0️⃣
 1|وَن|one|☝️
 2|تو|two|✌️
 3|ثري|three|🔢
@@ -383,6 +383,6 @@ export const QUICK = [
   { ar: 'لحظة من فضلك، أستخدم تطبيق ترجمة.', en: 'One moment, please. I am using a translation app.', fr: "Un instant, s'il vous plaît. J'utilise une application de traduction." },
   { ar: 'هل يمكنك مساعدتي؟', en: 'Can you help me, please?', fr: "Pouvez-vous m'aider, s'il vous plaît ?" },
   { ar: 'بكم هذا؟', en: 'How much is this?', fr: 'Combien ça coûte ?' },
-  { ar: 'أين الحمّام؟', en: 'Where is the bathroom?', fr: 'Où sont les toilettes ?' },
+  { ar: 'أين الحمّام؟', en: 'Where is the washroom?', fr: 'Où sont les toilettes ?' },
   { ar: 'اتصل بالإسعاف من فضلك!', en: 'Please call an ambulance!', fr: 'Appelez une ambulance, s’il vous plaît !' },
 ];

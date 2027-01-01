@@ -6,7 +6,7 @@ const out = new URL('../docs/', import.meta.url).pathname;
 mkdirSync(out + 'icons', { recursive: true }); mkdirSync(out + 'reminders', { recursive: true });
 for (let h = 8; h <= 22; h++) {
   const p = String(h).padStart(2, '0');
-  const title = 'وقت الإنجليزية مع نور';
+  const title = 'وقت الإنجليزية';
   writeFileSync(`${out}reminders/daily-${p}.ics`, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fatima English//AR', 'BEGIN:VEVENT', `UID:fatima-english-${p}@daily`,
     'DTSTAMP:20270101T000000Z', `DTSTART:20270101T${p}0000`, `DTEND:20270101T${p}3000`, 'RRULE:FREQ=DAILY', `SUMMARY:${title}`, 'DESCRIPTION:30 دقيقة: كلمات ومحادثة وقراءة وكتابة',
     'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', `DESCRIPTION:${title}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'));

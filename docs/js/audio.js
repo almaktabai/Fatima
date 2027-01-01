@@ -84,21 +84,26 @@ export const micMessage = e => e?.name === 'NotAllowedError'
 
 // ---- voices ----
 const synth = globalThis.speechSynthesis;
-const LOCALE = { ar: 'ar-SA', en: 'en-US', fr: 'fr-FR' };
-const NICE = /ava|samantha|allison|zoe|laila|mariam|amira|salma|zariyah|amelie|audrey|google/i;
-export const voicesFor = lang => (synth?.getVoices() || []).filter(v => v.lang.toLowerCase().replace('_', '-').startsWith(lang));
-function pick(lang) {
-  const list = voicesFor(lang), want = S.settings.voices[lang];
-  return list.find(v => v.voiceURI === want) || list.find(v => NICE.test(v.name) && /^en.us/i.test(v.lang)) || list.find(v => NICE.test(v.name))
-    || list.find(v => v.lang.replace('_', '-') === LOCALE[lang]) || list[0];
+const LOCALE = { ar: 'ar-SA', en: 'en-CA', fr: 'fr-CA' };
+const PREFER = { ar: ['ar-jo', 'ar-sa', 'ar-001'], en: ['en-ca', 'en-us'], fr: ['fr-ca', 'fr-fr'] };
+// Joke and robotic voices that iPhones list next to the real ones.
+const ODD = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|junior|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|kathy|eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley/i;
+const WOMAN = /ava|samantha|allison|zoe|susan|nicky|karen|moira|clara|aria|jenny|laila|mariam|amira|salma|sana|zariyah|amelie|amélie|audrey|sylvie|\bfemale/i;
+const MAN = /aaron|nathan|evan|\btom\b|daniel|liam|guy\b|majed|maged|tarik|taim|hamed|nicolas|antoine|thomas|\bmale/i;
+const region = v => v.lang.toLowerCase().replace('_', '-');
+export const voicesFor = lang => (synth?.getVoices() || []).filter(v => region(v).startsWith(lang));
+export function pick(lang, male = false, list = voicesFor(lang), want = S.settings.voices[lang]) {
+  const score = v => { const i = PREFER[lang].indexOf(region(v)); return (i < 0 ? 0 : 30 - i * 10) + ((male ? MAN : WOMAN).test(v.name) ? 5 : 0) - ((male ? WOMAN : MAN).test(v.name) ? 3 : 0) + (/premium|enhanced|natural/i.test(v.name) ? 2 : 0) - (ODD.test(v.name) ? 100 : 0); };
+  return list.find(v => v.voiceURI === want) || [...list].sort((a, b) => score(b) - score(a))[0];
 }
 let token = 0, keep = null;
 export function hush() { token++; synth?.cancel(); }
 // iPhone only lets a page speak after a tap, so call this inside the first tap.
 export function unlock() { if (!synth) return; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); }
 
-// segments: [{lang, text}]. Resolves true when finished, false if interrupted.
-export async function speak(segments, { rate = S.settings.rate, onTalk = () => {} } = {}) {
+// segments: [{lang, text}]. tone: a tutor, for their pitch and pace; exercises use the plain, clear voice.
+// Resolves true when finished, false if interrupted.
+export async function speak(segments, { rate = S.settings.rate, tone = null, onTalk = () => {} } = {}) {
   hush(); const me = token;
   if (!synth) return true;
   session('playback');
@@ -109,8 +114,8 @@ export async function speak(segments, { rate = S.settings.rate, onTalk = () => {
     await new Promise(res => {
       const u = keep = new SpeechSynthesisUtterance(seg.text);
       u.lang = LOCALE[seg.lang] || seg.lang;
-      const v = pick(seg.lang); if (v) { u.voice = v; u.lang = v.lang; }
-      u.rate = seg.lang === 'ar' ? Math.max(0.9, rate) : rate;
+      const v = pick(seg.lang, tone?.male); if (v) { u.voice = v; u.lang = v.lang; }
+      u.rate = (seg.lang === 'ar' ? Math.max(0.9, rate) : rate) * (tone?.pace || 1); u.pitch = tone?.pitch || 1;
       let t = setTimeout(end, 4000); // voice never started: do not hang the lesson
       function end() { clearTimeout(t); onTalk(false); res(); }
       u.onstart = () => { clearTimeout(t); if (me === token) onTalk(true); t = setTimeout(() => { if (me === token) synth.cancel(); end(); }, 4000 + seg.text.length * 220 / u.rate); };

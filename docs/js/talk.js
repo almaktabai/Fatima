@@ -1,15 +1,16 @@
-// Conversation with Nour.
+// Conversation with the chosen tutor.
 import { h, en, icon, toast } from './ui.js';
-import { S, save, adjustLevel, addWord, dayKey, TALK_GOAL } from './store.js';
+import { S, save, stat, adjustLevel, addWord, dayKey, TALK_GOAL } from './store.js';
 import { talkTurn, tutorPrompt, makeMemory, explain } from './ai.js';
 import { record, speak, hush, say, unlock, micMessage } from './audio.js';
 import { avatar } from './avatar.js';
+import { tutor } from './tutors.js';
 
 export function talkView({ lesson, go, finish }) {
-  const face = avatar(), free = !!S.done.talk;
+  const who = tutor(), face = avatar(), free = !!S.done.talk;
   let alive = true, busy = false, rec = null, started = false, last = null, lastTouch = Date.now(), ctl = null;
   const log = S.history;
-  const caption = h('div', { class: 'caption', 'aria-live': 'polite' }, 'مرحباً فاطمة! أنا نور. اضغطي «ابدئي» ولنتحدث قليلاً.');
+  const caption = h('div', { class: 'caption', 'aria-live': 'polite' }, `${who.hi} اضغطي «ابدئي».`);
   const heard = h('p', { class: 'heard' }), target = h('div', { class: 'target', hidden: true }), hints = h('div', { class: 'hints' });
   const clock = h('span', { class: 'clock' }), bar = h('i');
   const mic = h('button', { class: 'mic', onclick: onMic }), micLabel = h('p', { class: 'mic-label' });
@@ -21,15 +22,17 @@ export function talkView({ lesson, go, finish }) {
     h('button', { class: 'chip', onclick: () => replay(0.55) }, 'ببطء'),
     h('button', { class: 'chip', onclick: () => { typing.hidden = !typing.hidden; if (!typing.hidden) input.focus(); } }, 'كتابة'));
 
+  const swap = h('button', { class: 'chip swap', onclick: () => go('tutors') }, 'تغيير المعلم');
   const el = h('section', { class: 'talk' },
     h('div', { class: 'timebar' }, h('div', { class: 'track' }, bar), clock),
-    face.el, caption, target, heard, hints, h('div', { class: 'dock' }, mic, micLabel, tools, typing));
+    face.el, swap, caption, target, heard, hints, h('div', { class: 'dock' }, mic, micLabel, tools, typing));
   state('idle'); drawClock();
 
   const tick = setInterval(() => {
-    if (!started || free || document.hidden || Date.now() - lastTouch > 60000) return;
+    if (!started || document.hidden || Date.now() - lastTouch > 60000) return;
+    if (++stat(S, dayKey()).sec % 10 === 0) save();
+    if (free) return;
     S.talkSec++; drawClock();
-    if (S.talkSec % 10 === 0) save();
     if (S.talkSec >= TALK_GOAL && !S.done.talk) { if (!finish('talk')) toast('أحسنتِ! أكملتِ 15 دقيقة من المحادثة. يمكنك المتابعة أو العودة إلى «اليوم».'); }
   }, 1000);
 
@@ -43,14 +46,14 @@ export function talkView({ lesson, go, finish }) {
     mic.className = `mic ${s}`; mic.disabled = s === 'thinking';
     mic.replaceChildren(started ? icon(s === 'listening' ? 'stop' : 'mic') : 'ابدئي');
     mic.setAttribute('aria-label', !started ? 'ابدئي' : s === 'listening' ? 'انتهيت من الكلام' : 'تكلمي');
-    micLabel.textContent = !started ? '' : { idle: 'اضغطي وتكلمي', listening: 'أسمعك… تكلمي', thinking: 'نور تفكر…', speaking: 'اضغطي لمقاطعة نور' }[s];
+    micLabel.textContent = !started ? '' : { idle: 'اضغطي وتكلمي', listening: 'أسمعك… تكلمي', thinking: `${who.name} ${who.male ? 'يفكر' : 'تفكر'}…`, speaking: 'لحظة…' }[s];
   }
   function stopMic() { rec?.cancel(); rec = null; }
 
   function onMic() {
     lastTouch = Date.now();
     if (!S.apiKey) return go('setup');
-    if (!started) { started = true; unlock(); tools.hidden = false; return log.length ? turn({ text: '[She has just come back to the same lesson. Welcome her back in one sentence and continue.]', hidden: true }) : turn({ text: '[The call starts now. Greet her by name, say the topic in one sentence, and begin.]', hidden: true }); }
+    if (!started) { started = true; unlock(); tools.hidden = false; swap.hidden = true; return log.length ? turn({ text: '[She has just come back to the same lesson. Welcome her back in one sentence and continue.]', hidden: true }) : turn({ text: '[The call starts now. Greet her by name, say the topic in one sentence, and begin.]', hidden: true }); }
     if (rec) return rec.stop();
     if (!busy) listen();
   }
@@ -69,7 +72,7 @@ export function talkView({ lesson, go, finish }) {
   async function play(rate) {
     if (!last) return;
     state('speaking');
-    const done = await speak(last.speech, { rate, onTalk: on => face.talk(on) });
+    const done = await speak(last.speech, { rate, tone: who, onTalk: on => face.talk(on) });
     if (!alive || !done) return;
     face.talk(false); state('idle');
     return true;

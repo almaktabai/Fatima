@@ -1,27 +1,34 @@
 import { h, en, icon, toast } from './ui.js';
-import { S, load, save, finishPart, rollover, streak, dayKey, addDays, PARTS, TALK_GOAL, exportData, importData, reset } from './store.js';
+import { S, DIALECTS, load, save, finishPart, rollover, streak, dayKey, addDays, PARTS, TALK_GOAL, exportData, importData, reset } from './store.js';
 import { LESSONS } from './lessons.js';
 import { makeLesson, testKey, explain, forgetModels } from './ai.js';
-import { voicesFor, say, unlock, hush } from './audio.js';
+import { voicesFor, say, speak, unlock, hush } from './audio.js';
 import { avatar } from './avatar.js';
+import { tutor } from './tutors.js';
+import { pickerView } from './picker.js';
 import { talkView } from './talk.js';
 import { translateView } from './translate.js';
+import { progressView } from './progress.js';
 import { installed, installView } from './install.js';
 import { wordsView, readView, writeView } from './activities.js';
 
 const main = document.querySelector('main'), nav = document.querySelector('nav'), title = document.querySelector('#title'), backBtn = document.querySelector('#back');
 let view = null, current = '';
 
-const VIEWS = { install: () => installView({ onContinue: () => { sessionStorage.setItem('browser', '1'); document.body.classList.remove('landing'); go('home'); } }), home, talk: o => talkView(o), translate: o => translateView(o), more, setup, words: o => wordsView(o), read: o => readView(o), write: o => writeView(o) };
-const TITLES = { install: 'أهلاً فاطمة', home: 'اليوم', talk: 'المحادثة مع نور', translate: 'استمعي وترجمي', more: 'المزيد', setup: 'المفتاح المجاني', words: 'كلمات اليوم', read: 'القراءة', write: 'الكتابة' };
+const VIEWS = { install: () => installView({ onContinue: () => { sessionStorage.setItem('browser', '1'); document.body.classList.remove('landing'); go(first()); } }), home, tutors: o => pickerView(o), progress: progressView, talk: o => talkView(o), translate: o => translateView(o), more, setup, words: o => wordsView(o), read: o => readView(o), write: o => writeView(o) };
+const TITLES = { install: 'أهلاً فاطمة', progress: 'تقدمي', tutors: 'من سيعلمك؟', talk: 'المحادثة', translate: 'استمعي وترجمي', more: 'المزيد', setup: 'المفتاح المجاني', words: 'كلمات اليوم', read: 'القراءة', write: 'الكتابة' };
 
 export const lessonNow = () => LESSONS[S.lesson - 1] || S.custom[S.lesson] || LESSONS[(S.lesson - 1) % LESSONS.length];
+
+const first = () => S.settings.tutor ? 'home' : 'tutors'; // the very first thing she does is meet the tutors
+const dateIn = locale => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+let shownDay = '';
 
 // Screens change without touching the URL: iPhones drop microphone permission when it changes.
 function go(name) {
   view?.destroy?.(); hush(); document.querySelector('.toast')?.remove();
   rollover(S, dayKey()); save();
-  current = name; title.textContent = TITLES[name]; backBtn.hidden = ['home', 'talk', 'translate', 'more', 'install'].includes(name);
+  current = name; shownDay = dayKey(); title.textContent = name === 'home' ? dateIn('ar-u-nu-latn-ca-gregory') : TITLES[name]; backBtn.hidden = ['home', 'talk', 'translate', 'more', 'progress', 'install'].includes(name);
   view = VIEWS[name]({ lesson: lessonNow(), go, finish });
   main.className = name; main.replaceChildren(view.el || view); window.scrollTo(0, 0);
   nav.querySelectorAll('button').forEach(b => b.toggleAttribute('aria-current', b.dataset.go === name));
@@ -37,10 +44,10 @@ function celebrate() {
   go('home');
   const face = avatar();
   main.prepend(h('section', { class: 'party' }, face.el, h('h2', {}, 'أكملتِ درس اليوم!'), h('p', {}, `عدد الأيام المتتالية: ${streak(S, dayKey())}. نلتقي غداً.`)));
-  say('Well done, Fatima! See you tomorrow.');
+  speak([{ lang: 'en', text: 'Well done, Fatima! See you tomorrow.' }], { tone: tutor(), onTalk: on => face.talk(on) });
 }
 
-const INFO = { words: ['كلمات اليوم', 5], talk: ['تحدثي مع نور', 15], read: ['القراءة', 5], write: ['الكتابة', 5] };
+const INFO = { words: ['كلمات اليوم', 5], talk: ['المحادثة', 15], read: ['القراءة', 5], write: ['الكتابة', 5] };
 function home() {
   const l = lessonNow(), today = dayKey(), nextPart = PARTS.find(p => !S.done[p]);
   const left = PARTS.filter(p => !S.done[p]).reduce((n, p) => n + (p === 'talk' ? Math.max(1, Math.ceil((TALK_GOAL - S.talkSec) / 60)) : INFO[p][1]), 0);
@@ -48,12 +55,13 @@ function home() {
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const DAY = ['أحد', 'إثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'];
   return h('section', { class: 'homeview' },
-    h('div', { class: 'hero' }, h('div', {}, h('p', {}, `مرحباً فاطمة · الدرس ${S.lesson}`), h('h2', {}, l.title), h('p', { class: 'left' }, nextPart ? `بقي حوالي ${left} دقيقة` : 'انتهى درس اليوم. أحسنتِ!')), avatar().el),
+    h('button', { class: 'endate', 'aria-label': 'استمعي إلى التاريخ بالإنجليزية', onclick: () => say(dateIn('en-CA')) }, en(dateIn('en-CA')), icon('sound')),
+    h('div', { class: 'hero' }, h('div', {}, h('p', {}, `مرحباً فاطمة · الدرس ${S.lesson}`), h('h2', {}, l.title), h('p', { class: 'left' }, nextPart ? `بقي حوالي ${left} دقيقة` : 'انتهى درس اليوم. أحسنتِ!')), h('button', { class: 'mine', onclick: () => go('tutors') }, avatar().el, h('small', {}, `${tutor().name} · تغيير`))),
     h('div', { class: 'tasks' }, PARTS.map(p => h('button', { class: `task ${S.done[p] ? 'done' : ''} ${p === nextPart ? 'next' : ''}`, onclick: () => { unlock(); go(p); } },
-      h('span', { class: 'tick' }, S.done[p] ? icon('check') : ''), h('b', {}, INFO[p][0]),
+      h('span', { class: 'tick' }, S.done[p] ? icon('check') : ''), h('b', {}, p === 'talk' ? `تحدثي مع ${tutor().name}` : INFO[p][0]),
       h('small', {}, S.done[p] ? 'تمّ' : p === 'talk' && S.talkSec > 30 ? `${Math.floor(S.talkSec / 60)} من 15 دقيقة` : `${INFO[p][1]} ${p === 'talk' ? 'دقيقة' : 'دقائق'}`)))),
     h('div', { class: 'week' }, week.map(d => h('div', { class: S.log[d] ? 'hit' : '' }, h('i', {}, S.log[d] ? icon('check') : ''), h('small', {}, DAY[new Date(`${d}T12:00`).getDay()])))),
-    h('p', { class: 'stats' }, `${streak(S, today)} يوم متتالٍ · ${Object.keys(S.words).length} كلمة · المستوى ${Math.floor(S.level) + 1} من 6`),
+    h('button', { class: 'btn ghost', onclick: () => go('progress') }, icon('chart'), ' شاهدي تقدمك'),
     !S.apiKey && h('button', { class: 'btn ghost', onclick: () => go('setup') }, 'تفعيل المحادثة والترجمة (مرة واحدة)'));
 }
 let preparing = false;
@@ -95,7 +103,7 @@ function more() {
   const links = n => {
     const p = String(n).padStart(2, '0'), d = dayKey().replaceAll('-', '');
     ics.href = `reminders/daily-${p}.ics`;
-    gcal.href = `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: 'وقت الإنجليزية مع نور (30 دقيقة)', dates: `${d}T${p}0000/${d}T${p}3000`, recur: 'RRULE:FREQ=DAILY' })}`;
+    gcal.href = `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: 'وقت الإنجليزية (30 دقيقة)', dates: `${d}T${p}0000/${d}T${p}3000`, recur: 'RRULE:FREQ=DAILY' })}`;
   };
   links(hour);
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => { const f = e.target.files[0]; if (!f || !confirm('سيُستبدل التقدم الحالي بالنسخة المحفوظة. متابعة؟')) return; try { importData(await f.text()); go('home'); toast('تمت استعادة التقدم.'); } catch { toast('هذا الملف ليس نسخة احتياطية صالحة.'); } } });
@@ -103,10 +111,11 @@ function more() {
     h('h2', {}, 'التذكير اليومي'),
     field('الساعة', select(Array.from({ length: 15 }, (_, i) => [i + 8, `${(i + 8) % 12 || 12} ${i + 8 < 12 ? 'صباحاً' : 'مساءً'}`]), hour, v => { set('reminder', +v); links(+v); })),
     h('div', { class: 'row' }, ics, gcal), h('p', { class: 'fine' }, 'يُضاف موعد يومي إلى تقويم الهاتف ويذكّرك حتى لو كان التطبيق مغلقاً.'),
-    h('h2', {}, 'نور'),
-    field('لهجة الشرح', select(['العربية الفصحى المبسطة', 'اللهجة المغربية', 'اللهجة الجزائرية', 'اللهجة التونسية', 'اللهجة المصرية', 'اللهجة اللبنانية والشامية', 'اللهجة العراقية', 'اللهجة الخليجية', 'اللهجة السودانية'].map(x => [x, x]), S.settings.dialect, v => set('dialect', v))),
+    h('h2', {}, 'المعلم'),
+    h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => go('tutors') }, `${tutor().name} · اختاري معلماً آخر`)),
+    field('لهجة الشرح', select(DIALECTS.map(x => [x, x]), S.settings.dialect, v => set('dialect', v))),
     field('سرعة الكلام الإنجليزي', select([[0.6, 'بطيء جداً'], [0.8, 'بطيء'], [1, 'عادي']], S.settings.rate, v => { set('rate', +v); say('How are you today?'); })),
-    field('تستمع نور تلقائياً بعد كلامها', select([[1, 'نعم'], [0, 'لا، أضغط بنفسي']], S.settings.handsfree ? 1 : 0, v => set('handsfree', v === '1'))), box,
+    field('الاستماع إليك تلقائياً بعد كلام المعلم', select([[1, 'نعم'], [0, 'لا، أضغط بنفسي']], S.settings.handsfree ? 1 : 0, v => set('handsfree', v === '1'))), box,
     h('h2', {}, 'التقدم والمفتاح'),
     h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => go('setup') }, 'المفتاح المجاني'),
       h('button', { class: 'btn ghost', onclick: backup }, 'حفظ نسخة احتياطية'), h('button', { class: 'btn ghost', onclick: () => file.click() }, 'استعادة نسخة'), file,
@@ -124,7 +133,7 @@ backBtn.addEventListener('click', () => go(current === 'setup' ? 'more' : 'home'
 const start = new URLSearchParams(location.search).get('go');
 const landing = !installed() && !sessionStorage.getItem('browser');
 document.body.classList.toggle('landing', landing);
-go(landing ? 'install' : ['talk', 'translate'].includes(start) ? start : 'home');
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else if (S.completedOn && S.completedOn < dayKey() && current === 'home') go('home'); });
+go(landing ? 'install' : ['talk', 'translate'].includes(start) ? start : first());
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else if (current === 'home' && shownDay !== dayKey()) go('home'); });
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('offline mode unavailable', e));

@@ -5,6 +5,7 @@ import { LETTERS } from './lessons.js';
 import { say, hush, unlock } from './audio.js';
 
 const hear = (text, rate) => h('button', { class: 'hear', 'aria-label': 'استمعي', onclick: () => say(text, 'en', rate) }, icon('sound'));
+const sound = c => /^z$/i.test(c) ? 'zed' : c; // Canadian, whatever voice the phone has
 const next = (label, fn, attrs = {}) => h('button', { class: 'btn', onclick: fn, ...attrs }, label);
 
 // Runs a list of step builders one after another. A builder gets `done` and returns an element.
@@ -58,8 +59,8 @@ export function readView({ lesson, finish }) {
   const steps = [
     ...letters.map(c => done => { const L = LETTERS[c]; return h('div', { class: 'card' }, h('p', { class: 'ask' }, /\d/.test(c) ? 'اقرئي الرقم' : 'اقرئي الحرف: الكبير والصغير'),
       en(/\d/.test(c) ? c : `${c} ${c.toLowerCase()}`, 'huge'), h('p', { class: 'say' }, L.name), h('p', { class: 'mean' }, L.emoji, ' ', en(L.word)),
-      h('div', { class: 'row' }, hear(`${c}. ${L.word}`), next('التالي', done))); }),
-    ...(letters.length > 1 ? letters.slice(0, 2).map(c => done => choice([h('p', { class: 'ask' }, 'استمعي ثم اختاري ما سمعتِ'), hear(`${c}.`)], c, letters, o => en(/\d/.test(o) ? o : `${o} ${o.toLowerCase()}`, 'big'), done)) : []),
+      h('div', { class: 'row' }, hear(`${sound(c)}. ${L.word}`), next('التالي', done))); }),
+    ...(letters.length > 1 ? letters.slice(0, 2).map(c => done => choice([h('p', { class: 'ask' }, 'استمعي ثم اختاري ما سمعتِ'), hear(`${sound(c)}.`)], c, letters, o => en(/\d/.test(o) ? o : `${o} ${o.toLowerCase()}`, 'big'), done)) : []),
     ...shuffle(lesson.words).slice(0, 3).map(w => done => choice([h('p', { class: 'ask' }, 'اقرئي الكلمة واختاري معناها'), en(w.en, 'huge'), hear(w.en)], w, some(lesson.words, w, 3), o => `${o.emoji} ${o.ar}`, done)),
     ...lesson.lines.map(l => done => { const ar = h('p', { class: 'mean', hidden: true }, l.ar); return h('div', { class: 'card' }, h('p', { class: 'ask' }, 'اقرئي الجملة بصوت عالٍ. اضغطي أي كلمة لسماعها.'),
       h('p', { class: 'sentence', dir: 'ltr', lang: 'en' }, l.en.split(' ').map(w => h('button', { class: 'word', onclick: () => say(w, 'en', 0.7) }, w))),
@@ -95,13 +96,13 @@ function trace(ch) {
     let tries = 0;
     const check = next('تحقّقي', () => {
       const { cover, tidy } = traceScore(mask(0), alpha(ic), mask(26));
-      if (cover > 0.72 && tidy > 0.6) { note.textContent = 'جميل جداً!'; check.disabled = true; say(ch); setTimeout(done, 900); return; }
+      if (cover > 0.72 && tidy > 0.6) { note.textContent = 'جميل جداً!'; check.disabled = true; say(sound(ch)); setTimeout(done, 900); return; }
       note.textContent = cover <= 0.72 ? 'اقتربتِ. غطّي الحرف كله.' : 'حاولي أن تبقي فوق الحرف الرمادي.';
       if (++tries === 2) row.append(h('button', { class: 'btn ghost', onclick: done }, 'تخطّي'));
     });
     const row = h('div', { class: 'row' }, check, h('button', { class: 'btn ghost', onclick: wipe }, 'امسحي'));
     draw();
-    return h('div', { class: 'card' }, h('p', { class: 'ask' }, 'اكتبي ', en(ch, 'big'), ' ', hear(ch)), cv, note, row);
+    return h('div', { class: 'card' }, h('p', { class: 'ask' }, 'اكتبي ', en(ch, 'big'), ' ', hear(sound(ch))), cv, note, row);
   };
 }
 // Typing on the phone's own keyboard, with every letter marked as she goes.

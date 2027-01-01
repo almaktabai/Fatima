@@ -15,7 +15,7 @@ const page = await ctx.newPage(), errors = [], calls = [];
 page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 await page.addInitScript(() => {
   window.spoken = [];
-  const s = { getVoices: () => [], cancel() {}, speak(u) { if (u.text.trim()) window.spoken.push([u.lang, u.text]); setTimeout(() => u.onstart?.(), 5); setTimeout(() => u.onend?.(), 120); } };
+  const s = { getVoices: () => [], cancel() {}, speak(u) { if (u.text.trim()) window.spoken.push([u.lang, u.text, u.pitch]); setTimeout(() => u.onstart?.(), 5); setTimeout(() => u.onend?.(), 120); } };
   Object.defineProperty(window, 'speechSynthesis', { value: s });
 });
 let quota = false;
@@ -25,7 +25,7 @@ await ctx.route('https://generativelanguage.googleapis.com/**', async route => {
   const b = q.postDataJSON(), sys = b.systemInstruction.parts[0].text; calls.push({ url: q.url(), b });
   if (quota && q.url().includes('3.5')) return json({ error: { message: 'quota' } }, 429);
   const out = o => json({ candidates: [{ content: { parts: [{ text: 'hidden', thought: true }, { text: JSON.stringify(o) }] } }] });
-  if (sys.startsWith('You are Nour')) return out({ heard: 'هِلو hello', confused: false, result: 'good', speech: [{ lang: 'ar', text: 'أحسنتِ يا فاطمة! الآن قولي:' }, { lang: 'en', text: 'My name is Fatima.' }], target: { en: 'My name is Fatima.', ar: 'اسمي فاطمة.', say: 'ماي نيم إز فاطمة' }, hints: [{ en: 'Hello!', ar: 'مرحباً!', say: 'هِلو' }, { en: 'My name is Fatima.', ar: 'اسمي فاطمة.', say: '' }], new_words: [{ en: 'friend', ar: 'صديقة', say: 'فريند' }] });
+  if (sys.startsWith('You are Layla')) return out({ heard: 'هِلو hello', confused: false, result: 'good', speech: [{ lang: 'ar', text: 'أحسنتِ يا فاطمة! الآن قولي:' }, { lang: 'en', text: 'My name is Fatima.' }], target: { en: 'My name is Fatima.', ar: 'اسمي فاطمة.', say: 'ماي نيم إز فاطمة' }, hints: [{ en: 'Hello!', ar: 'مرحباً!', say: 'هِلو' }, { en: 'My name is Fatima.', ar: 'اسمي فاطمة.', say: '' }], new_words: [{ en: 'friend', ar: 'صديقة', say: 'فريند' }] });
   if (sys.includes('Detect the language')) return out({ lang: 'fr', original: "Bonjour madame, ça fait douze dollars. Voulez-vous un sac ?", arabic: 'مرحباً سيدتي، المجموع اثنا عشر دولاراً. هل تريدين كيساً؟', replies: [{ ar: 'نعم من فضلك', text: "Oui, s'il vous plaît" }, { ar: 'لا، شكراً', text: 'Non, merci' }] });
   if (sys.startsWith('You are an interpreter.')) return out({ heard: 'هل يمكنني الدفع بالبطاقة؟', translation: 'Est-ce que je peux payer par carte ?' });
   return out({ ok: true, notes: 'Can say hello.' });
@@ -36,7 +36,12 @@ const tab = n => page.locator(`nav [data-go=${n}]`).click();
 const fits = async n => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} scrolls sideways`);
 const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('fatima-app-v1')));
 
-await page.goto(url); await page.getByText('إضافة إلى الشاشة الرئيسية').first().waitFor(); await shot('install'); await fits('install'); await click('المتابعة بدون تثبيت'); await page.waitForSelector('.task'); await shot('home'); await fits('home');
+await page.goto(url); await page.getByText('إضافة إلى الشاشة الرئيسية').first().waitFor(); await shot('install'); await fits('install'); await click('المتابعة بدون تثبيت');
+// Meets the tutors first; each one looks and sounds different
+assert.equal(await page.locator('.face').count(), 6);
+for (const id of ['nour', 'layla', 'salma', 'sami', 'emily', 'mishmish']) { await page.locator(`.face[data-id=${id}]`).click(); await page.waitForTimeout(450); if (shots) await page.locator('.stage .avatar').screenshot({ path: `${shots}/tutor-${id}.png` }); }
+assert.equal(new Set((await page.evaluate(() => spoken)).filter(x => x[0].startsWith('ar')).map(x => x[2])).size, 6); await shot('picker'); await fits('picker');
+await page.locator('.face[data-id=layla]').click(); await click('أريد ليلى'); await page.waitForSelector('.task'); await shot('home'); await fits('home');
 
 // Setup
 await tab('more'); await shot('more'); await fits('more'); await click('المفتاح المجاني');
@@ -70,8 +75,8 @@ await page.locator('.them').click(); await page.locator('.them.on').waitFor(); a
 await page.getByText('المجموع اثنا عشر دولاراً').waitFor();
 await page.locator('.her:not([disabled])').click(); await page.locator('.her.on').waitFor(); await page.waitForTimeout(1200); if (await page.locator('.her.on').count()) await page.locator('.her').click();
 await page.getByText('Est-ce que je peux payer par carte ?').waitFor(); await page.waitForTimeout(300); await shot('translate'); await fits('translate');
-assert.match(calls.at(-1).b.systemInstruction.parts[0].text, /natural French/);
-assert.ok((await page.evaluate(() => spoken)).some(([l]) => l === 'fr-FR'));
+assert.match(calls.at(-1).b.systemInstruction.parts[0].text, /natural Canadian French/);
+assert.ok((await page.evaluate(() => spoken)).some(([l]) => l === 'fr-CA'));
 
 // Reading: keep trying answers until each question is right
 await tab('home'); await page.locator('.task').nth(2).click(); await shot('read');
@@ -109,6 +114,21 @@ await page.locator('.task').nth(1).click(); await click('ابدئي'); await pag
 assert.ok((await store()).completedOn); await tab('home'); await shot('home-done');
 await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => { const k = 'fatima-app-v1', s = JSON.parse(localStorage[k]); s.completedOn = '2020-01-01'; localStorage[k] = JSON.stringify(s); });
 await page.goto(url); await page.getByText('الدرس 2').waitFor();
+
+// Progress page: first as it is for real, then with 24 days of planted history
+await tab('progress'); await page.getByText('مستواك').waitFor(); await fits('progress'); assert.ok((await store()).stats);
+await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => {
+  const k = 'fatima-app-v1', s = JSON.parse(localStorage[k]); s.level = 1.6; s.lesson = 20; s.stats = {}; s.log = {};
+  for (let i = 23; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const q = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); if (i % 6 === 4) continue; s.stats[q] = { level: (23 - i) / 15, known: (23 - i) * 4, sec: (8 + i * 7 % 9) * 60, part: true }; if (i % 5) s.log[q] = true; }
+  for (let i = 0; i < 92; i++) s.words['w' + i] = { en: 'w' + i, ar: 'ك', say: '', box: i % 5 + 1, due: '2099-01-01' };
+  localStorage[k] = JSON.stringify(s); });
+await page.goto(url); const now = new Date();
+assert.ok((await page.locator('#title').innerText()).includes(String(now.getFullYear()))); assert.ok((await page.locator('.endate').innerText()).includes(now.toLocaleDateString('en-CA', { weekday: 'long' }))); await shot('home-date'); await fits('home-date');
+await tab('progress'); assert.equal(await page.locator('.chart').count(), 2);
+for (const c of await page.locator('.chart').all()) { await c.scrollIntoViewIfNeeded(); await c.click({ position: { x: 120, y: 60 } }); }
+assert.match(await page.locator('.readout').first().innerText(), /كلم/); assert.match(await page.locator('.readout').last().innerText(), /دق/);
+await fits('progress-full'); if (shots) await page.screenshot({ path: `${shots}/progress.png`, fullPage: true });
+await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => { const k = 'fatima-app-v1', s = JSON.parse(localStorage[k]); s.lesson = 2; localStorage[k] = JSON.stringify(s); }); await page.goto(url);
 
 // No internet: lessons still open, conversation explains itself
 await ctx.unroute('https://generativelanguage.googleapis.com/**'); await ctx.setOffline(true); await page.goto(url); await page.getByText('الدرس 2').waitFor();
