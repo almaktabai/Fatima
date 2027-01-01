@@ -138,8 +138,11 @@ await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => { const
 await page.goto(url); await page.evaluate(() => navigator.serviceWorker.ready);
 await page.locator('.task').nth(1).click(); await click('تابعي'); await page.getByText('أكملتِ كل مهام اليوم').waitFor({ timeout: 8000 });
 assert.ok((await store()).completedOn); await tab('home'); await shot('home-done');
+await fits('home-done'); await click('أريد المزيد: الدرس التالي'); await page.getByText('مرحباً فاطمة · الدرس 2').waitFor();
+{ const s = await store(); assert.equal(s.lesson, 2); assert.deepEqual(s.done, {}); assert.equal(s.completedOn, null); assert.equal(Object.keys(s.log).length, 1, 'today still counts'); }
+assert.equal(await page.locator('.next-lesson').count(), 0); await page.getByText('درس إضافي').waitFor(); await shot('extra');
 await page.goto(url + 'manifest.webmanifest'); await page.evaluate(() => { const k = 'fatima-app-v1', s = JSON.parse(localStorage[k]); s.completedOn = '2020-01-01'; localStorage[k] = JSON.stringify(s); });
-await page.goto(url); await page.getByText('الدرس 2').waitFor();
+await page.goto(url); await page.getByText('الدرس 3').waitFor();
 
 // Progress page: first as it is for real, then with 24 days of planted history
 await tab('progress'); await page.getByText('مستواك').waitFor(); await fits('progress'); assert.ok((await store()).stats);

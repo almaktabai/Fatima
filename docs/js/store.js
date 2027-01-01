@@ -20,11 +20,14 @@ export function addDays(key, n) {
   return dayKey(new Date(y, m - 1, d + n, 12));
 }
 
-// A lesson stays open until she finishes it; the next one opens the following day.
+// A lesson stays open until she finishes it. The next one opens the following day, or at once if she asks for more.
+export function nextLesson(s) {
+  if (!s.completedOn) return false;
+  s.lesson++; s.done = {}; s.talkSec = 0; s.history = []; s.noted = 0; s.completedOn = null;
+  return true;
+}
 export function rollover(s, today) {
-  if (s.completedOn && s.completedOn < today) {
-    s.lesson++; s.done = {}; s.talkSec = 0; s.history = []; s.noted = 0; s.completedOn = null;
-  }
+  if (s.completedOn && s.completedOn < today) nextLesson(s);
   return s;
 }
 export function finishPart(s, part, today) {

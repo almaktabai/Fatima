@@ -25,6 +25,7 @@ nav button { flex:1; max-width:140px; border:0; background:none; color:var(--sof
 .tick { width:34px; height:34px; border-radius:50%; border:2px solid var(--line); display:grid; place-items:center } .done .tick { background:var(--main); border-color:var(--main); color:#fff } .tick .ic svg { width:20px; height:20px }
 .week { display:flex; justify-content:space-between; padding:0 6px } .week div { display:grid; justify-items:center; gap:2px } .week i { width:36px; height:36px; border-radius:50%; background:#D8E3DF; display:grid; place-items:center } .week .hit i { background:var(--sun) } .week .ic svg { width:20px; height:20px } .week small { color:var(--soft); font-size:13px }
 .stats { text-align:center; color:var(--soft) }
+.next-lesson { width:100%; margin-bottom:16px }
 .party { text-align:center; margin-bottom:18px } .party .avatar { width:150px }
 /* avatar */
 .avatar { width:min(230px,30vh); margin:0 auto } .avatar svg { display:block; width:100% } .halo { fill:none; stroke:transparent; stroke-width:7 }

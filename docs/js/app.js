@@ -1,5 +1,5 @@
 import { h, en, icon, toast } from './ui.js';
-import { S, DIALECTS, load, save, finishPart, rollover, streak, dayKey, addDays, PARTS, TALK_GOAL, exportData, importData, reset } from './store.js';
+import { S, DIALECTS, load, save, finishPart, nextLesson, rollover, streak, dayKey, addDays, PARTS, TALK_GOAL, exportData, importData, reset } from './store.js';
 import { LESSONS } from './lessons.js';
 import { makeLesson, testKey, explain, forgetModels } from './ai.js';
 import { slug } from './ui.js';
@@ -42,11 +42,13 @@ function finish(part, leave) {
   if (leave) { go('home'); toast('أحسنتِ! انتهت هذه المهمة.'); }
   return all;
 }
+// She finished early and wants more: open the next lesson today.
+function extraLesson() { unlock(); if (nextLesson(S)) { save(); saveClips(); } go('home'); }
 function celebrate() {
   go('home');
   const face = avatar();
-  main.prepend(h('section', { class: 'party' }, face.el, h('h2', {}, 'أكملتِ درس اليوم!'), h('p', {}, `عدد الأيام المتتالية: ${streak(S, dayKey())}. نلتقي غداً.`)));
-  speak([{ lang: 'en', text: 'Well done, Fatima! See you tomorrow.' }], { tone: tutor(), onTalk: on => face.talk(on) });
+  main.prepend(h('section', { class: 'party' }, face.el, h('h2', {}, `أكملتِ الدرس ${S.lesson}!`), h('p', {}, `عدد الأيام المتتالية: ${streak(S, dayKey())}. يمكنك أن ترتاحي الآن، أو تبدئي الدرس التالي.`)));
+  speak([{ lang: 'en', text: 'Well done, Fatima! Great work!' }], { tone: tutor(), onTalk: on => face.talk(on) });
 }
 
 const INFO = { words: ['كلمات اليوم', 5], talk: ['المحادثة', 15], read: ['القراءة', 5], write: ['الكتابة', 5] };
@@ -58,7 +60,8 @@ function home() {
   const DAY = ['أحد', 'إثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'];
   return h('section', { class: 'homeview' },
     h('button', { class: 'endate', 'aria-label': 'استمعي إلى التاريخ بالإنجليزية', onclick: () => say(dateIn('en-CA')) }, en(dateIn('en-CA')), icon('sound')),
-    h('div', { class: 'hero' }, h('div', {}, h('p', {}, `مرحباً فاطمة · الدرس ${S.lesson}`), h('h2', {}, l.title), h('p', { class: 'left' }, nextPart ? `بقي حوالي ${left} دقيقة` : 'انتهى درس اليوم. أحسنتِ!')), h('button', { class: 'mine', onclick: () => go('tutors') }, avatar().el, h('small', {}, `${tutor().name} · تغيير`))),
+    h('div', { class: 'hero' }, h('div', {}, h('p', {}, `مرحباً فاطمة · الدرس ${S.lesson}`), h('h2', {}, l.title), h('p', { class: 'left' }, nextPart ? `${S.log[today] ? 'درس إضافي · ' : ''}بقي حوالي ${left} دقيقة` : 'انتهى هذا الدرس. أحسنتِ!')), h('button', { class: 'mine', onclick: () => go('tutors') }, avatar().el, h('small', {}, `${tutor().name} · تغيير`))),
+    !nextPart && h('button', { class: 'btn next-lesson', onclick: extraLesson }, 'أريد المزيد: الدرس التالي'),
     h('div', { class: 'tasks' }, PARTS.map(p => h('button', { class: `task ${S.done[p] ? 'done' : ''} ${p === nextPart ? 'next' : ''}`, onclick: () => { unlock(); go(p); } },
       h('span', { class: 'tick' }, S.done[p] ? icon('check') : ''), h('b', {}, p === 'talk' ? `تحدثي مع ${tutor().name}` : INFO[p][0]),
       h('small', {}, S.done[p] ? 'تمّ' : p === 'talk' && S.talkSec > 30 ? `${Math.floor(S.talkSec / 60)} من 15 دقيقة` : `${INFO[p][1]} ${p === 'talk' ? 'دقيقة' : 'دقائق'}`)))),

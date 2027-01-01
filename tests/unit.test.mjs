@@ -116,3 +116,10 @@ test('every lesson text has a natural recording', () => {
 test('the slow default pace is upgraded once, then her choice is kept', () => {
   assert.equal(st.merge({ v: 1, settings: { rate: 0.8 } }).settings.rate, 1); assert.equal(st.merge({ v: 1, settings: { rate: 0.75, paced: true } }).settings.rate, 0.75);
 });
+test('she can open the next lesson the same day, only after finishing', () => {
+  const s = st.fresh(); assert.equal(st.nextLesson(s), false); assert.equal(s.lesson, 1);
+  for (const p of st.PARTS) st.finishPart(s, p, '2027-01-03');
+  assert.equal(st.nextLesson(s), true); assert.equal(s.lesson, 2); assert.deepEqual(s.done, {}); assert.equal(s.talkSec, 0);
+  st.finishPart(s, 'words', '2027-01-03'); st.rollover(s, '2027-01-04');
+  assert.equal(s.lesson, 2); assert.equal(s.done.words, true, 'an unfinished extra lesson continues tomorrow'); assert.equal(st.streak(s, '2027-01-04'), 1);
+});
